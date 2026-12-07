@@ -4,6 +4,7 @@ import { failed, parseCidr } from "@/utils/ip-cidr";
 import { readJson } from "@/utils/json-repair";
 import { looksLikeToon } from "@/utils/toon-detect";
 import { looksLikeUserAgent } from "@/utils/user-agent-detect";
+import { looksLikeWrappedLink } from "@/utils/wrapped-link";
 
 /** A tool suggestion for pasted text. Higher scores are surer matches. */
 export interface PasteSuggestion {
@@ -143,6 +144,7 @@ export function detectPastedContent(raw: string, availableToolIds: ReadonlySet<s
   if (single && looksLikeIban(text)) add("checksum", "an IBAN", 85);
   if (single && /^(sudo\s+)?chmod\s+(--?[A-Za-z][\w-]*\s+)*([0-7]{3,4}|[ugoa]*[-+=][rwxXst]*(,[ugoa]*[-+=][rwxXst]*)*)\s+\S/.test(text)) add("chmod-calculator", "a chmod command", 95);
   if (single && /^[-dlbcps][r-][w-][xsS-][r-][w-][xsS-][r-][w-][xtT-][.@+]?$/.test(text)) add("chmod-calculator", "a file mode", 85);
+  if (single && looksLikeWrappedLink(text)) add("url-encoder", "a wrapped link", 82);
   if (single && /^https?:\/\/\S+$/i.test(text)) add("url-encoder", "a URL", 80);
   if (/^(a:\d+:\{|O:\d+:"|C:\d+:"|[^|:;{}"\s]+\|(a|s|i|b|d|O):)/.test(text)) add("php-tools", "PHP serialized data", 85);
   if (/^\s*(<\?php\s+)?(return\s+|\$\w+\s*=\s*)?(\[|array\s*\()[\s\S]*=>/i.test(text)) add("php-tools", "a PHP array", 70);

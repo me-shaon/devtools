@@ -111,7 +111,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 - **Case Converter** - Convert names to camelCase, snake_case, kebab-case, and 8 more cases live, one name per line, and make URL slugs
 - **Number Base** - See a number in binary, octal, decimal, hex, any base to 36, and Roman numerals as you type, with two's complement views, integer expressions, and a clickable bit grid
 - **Markdown** - Live preview of GitHub Flavored Markdown with tables, task lists, and inline HTML. Remote images load only when you allow them. Copy the sanitized HTML
-- **URL Encoder** - Encode and decode URLs, and parse a URL into editable parts and query parameters
+- **URL Encoder** - Encode and decode URLs, and parse a URL into editable parts and query parameters. Unwrap Safe Links, Proofpoint, and other redirect links without opening them
 - **CSV to JSON** - Bidirectional CSV and JSON conversion with custom delimiters and nested key flattening
 - **Config Converter** - Convert between JSON, YAML, TOML, .env, Java .properties, TOON, and XML files, including multi-document YAML and XML attributes, and see how many LLM tokens TOON saves against JSON
 - **Escape Tools** - Escape and unescape HTML entities, backslash strings, Unicode, hex, and binary. Spell text with the NATO phonetic alphabet. Convert domain names to and from Punycode

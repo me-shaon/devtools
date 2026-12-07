@@ -14,7 +14,10 @@ import {
   buildQueryString,
   parseUrlDetails,
   buildUrlFromDetails,
+  unwrapRedirect,
+  isSafeHttpUrl,
 } from '@/utils/url';
+import { looksLikeWrappedLink } from '@/utils/wrapped-link';
 
 describe('URL Utils', () => {
   describe('encodeUrl', () => {
@@ -306,5 +309,119 @@ describe('URL parser helpers', () => {
     if (!result.ok) throw new Error('parse failed');
     result.value.params = [];
     expect(buildUrlFromDetails(result.value)).toBe('https://example.com/a');
+  });
+});
+
+describe('unwrapRedirect', () => {
+  const target = 'https://example.com/path?a=1';
+  const enc = encodeURIComponent(target);
+
+  it.each([
+    ['Microsoft Safe Links', `https://nam12.safelinks.protection.outlook.com/?url=${enc}&data=05%7C02%7Cuser%40contoso.com%7C1a2b%7C0&sdata=AbC%2Bd%3D&reserved=0`],
+    ['Google redirect', `https://www.google.com/url?q=${enc}&sa=D&source=editors&ust=1700000000000000&usg=AOvVaw1abc`],
+    ['Google redirect', `https://www.google.co.uk/url?sa=t&rct=j&url=${enc}&usg=AOvVaw2xyz`],
+    ['Facebook', `https://l.facebook.com/l.php?u=${enc}&h=AT0abcDEF`],
+    ['Facebook', `https://lm.facebook.com/l.php?u=${enc}&h=AT1xyz`],
+    ['Proofpoint URL Defense', 'https://urldefense.proofpoint.com/v2/url?u=https-3A__example.com_path-3Fa-3D1&d=DwMFaQ&c=euGZstcaTDllvimEN8b7jXrwqOf-v5A_CdpgnVfiiMM&r=abc&m=def&s=ghi&e='],
+    ['Proofpoint URL Defense', `https://urldefense.proofpoint.com/v1/url?u=${enc}&k=abc%3D%0A&r=def`],
+    ['Proofpoint URL Defense', 'https://urldefense.com/v3/__https://example.com/path?a=1__;!!CQl3mcHX2A!Fz9cE1x2Lw$'],
+    ['Slack', `https://slack-redir.net/link?url=${enc}&v=3`],
+    ['LinkedIn', `https://www.linkedin.com/redir/redirect?url=${enc}&urlhash=AbCd&trk=public_post`],
+  ])('unwraps %s', (service, wrapped) => {
+    expect(unwrapRedirect(wrapped)).toEqual({ target, steps: [{ service, url: target }] });
+  });
+
+  it('decodes Proofpoint v3 replacement characters and runs', () => {
+    // "Jg" is "&" and "w6nDqQ" is "éé" in URL-safe Base64.
+    expect(unwrapRedirect('https://urldefense.com/v3/__https://example.com/path?a=1*b=2__;Jg!!CQl3mcHX2A!Fz9$')?.target)
+      .toBe('https://example.com/path?a=1&b=2');
+    expect(unwrapRedirect('https://urldefense.com/v3/__https://example.com/caf**A__;w6nDqQ!!CQl3!abc$')?.target)
+      .toBe('https://example.com/caféé');
+    expect(unwrapRedirect('https://urldefense.com/v3/__https://example.com/a%20b__;!!x!y$')?.target)
+      .toBe('https://example.com/a b');
+    expect(unwrapRedirect('https://urldefense.com/v3/__https:/example.com/__;!!x!y$')?.target)
+      .toBe('https://example.com/');
+  });
+
+  it('keeps the placeholders and adds a note when Proofpoint v3 bytes are missing', () => {
+    const result = unwrapRedirect('https://urldefense.com/v3/__https://example.com/a*b__;!!x!y$');
+    expect(result?.target).toBe('https://example.com/a*b');
+    expect(result?.note).toMatch(/could not be decoded/);
+  });
+
+  it('decodes each layer once', () => {
+    const inner = 'https://example.com/search?q=a%2Bb%20c';
+    const result = unwrapRedirect(`https://slack-redir.net/link?url=${encodeURIComponent(inner)}`);
+    expect(result?.target).toBe(inner);
+  });
+
+  it('follows a Safe Link that wraps a Google redirect', () => {
+    const google = `https://www.google.com/url?q=${enc}&sa=D`;
+    const result = unwrapRedirect(`https://eur01.safelinks.protection.outlook.com/?url=${encodeURIComponent(google)}&data=x&reserved=0`);
+    expect(result).toEqual({
+      target,
+      steps: [
+        { service: 'Microsoft Safe Links', url: google },
+        { service: 'Google redirect', url: target },
+      ],
+    });
+  });
+
+  it('stops after 5 levels', () => {
+    let url = target;
+    for (let i = 0; i < 7; i++) url = `https://slack-redir.net/link?url=${encodeURIComponent(url)}`;
+    expect(unwrapRedirect(url)?.steps).toHaveLength(5);
+  });
+
+  it('returns null for a plain URL or a wrapper without a target', () => {
+    expect(unwrapRedirect(target)).toBeNull();
+    expect(unwrapRedirect('not a url')).toBeNull();
+    expect(unwrapRedirect('https://www.google.com/search?q=dev')).toBeNull();
+    expect(unwrapRedirect('https://nam12.safelinks.protection.outlook.com/?data=x')).toBeNull();
+    expect(unwrapRedirect('https://evil.example/safelinks.protection.outlook.com/?url=https%3A%2F%2Fx.com')).toBeNull();
+    expect(unwrapRedirect('https://safelinks.protection.outlook.com.evil.example/?url=https%3A%2F%2Fx.com')).toBeNull();
+  });
+
+  it('marks a Mimecast link as needing the vendor server', () => {
+    expect(unwrapRedirect('https://protect-us.mimecast.com/s/AbCdEfGhIjKlMn?domain=example.com')).toEqual({
+      target: '',
+      steps: [],
+      unresolved: 'Mimecast',
+    });
+    const outer = `https://nam12.safelinks.protection.outlook.com/?url=${encodeURIComponent('https://protect-eu.mimecast.com/s/Xy?domain=example.com')}`;
+    expect(unwrapRedirect(outer)).toMatchObject({ target: 'https://protect-eu.mimecast.com/s/Xy?domain=example.com', unresolved: 'Mimecast' });
+  });
+
+  it('returns a javascript: target without changing it', () => {
+    const result = unwrapRedirect(`https://nam12.safelinks.protection.outlook.com/?url=${encodeURIComponent('javascript:alert(1)')}&reserved=0`);
+    expect(result?.target).toBe('javascript:alert(1)');
+  });
+});
+
+describe('isSafeHttpUrl', () => {
+  it('accepts only http and https', () => {
+    expect(isSafeHttpUrl('https://example.com/')).toBe(true);
+    expect(isSafeHttpUrl('HTTP://example.com')).toBe(true);
+    expect(isSafeHttpUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeHttpUrl(' JavaScript:alert(1)')).toBe(false);
+    expect(isSafeHttpUrl('data:text/html,<b>x</b>')).toBe(false);
+    expect(isSafeHttpUrl('file:///etc/passwd')).toBe(false);
+    expect(isSafeHttpUrl('vbscript:msgbox')).toBe(false);
+    expect(isSafeHttpUrl('/relative/path')).toBe(false);
+    expect(isSafeHttpUrl('')).toBe(false);
+  });
+});
+
+describe('looksLikeWrappedLink', () => {
+  it('matches known wrapper hosts only', () => {
+    expect(looksLikeWrappedLink('https://nam12.safelinks.protection.outlook.com/?url=x')).toBe(true);
+    expect(looksLikeWrappedLink('https://urldefense.proofpoint.com/v2/url?u=x')).toBe(true);
+    expect(looksLikeWrappedLink('https://urldefense.com/v3/__https://x.com__;!!a$')).toBe(true);
+    expect(looksLikeWrappedLink('https://www.google.com/url?q=https://x.com')).toBe(true);
+    expect(looksLikeWrappedLink('https://l.facebook.com/l.php?u=x')).toBe(true);
+    expect(looksLikeWrappedLink('https://slack-redir.net/link?url=x')).toBe(true);
+    expect(looksLikeWrappedLink('https://www.linkedin.com/redir/redirect?url=x')).toBe(true);
+    expect(looksLikeWrappedLink('https://www.google.com/search?q=x')).toBe(false);
+    expect(looksLikeWrappedLink('https://example.com/?u=safelinks.protection.outlook.com')).toBe(false);
   });
 });

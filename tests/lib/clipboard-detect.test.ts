@@ -114,6 +114,14 @@ describe("detectPastedContent", () => {
     expect(detectPastedContent(`${chrome}\n${chrome}`, ids).map((s) => s.toolId)).not.toContain("user-agent");
   });
 
+  it("sends a wrapped link to the URL Encoder", () => {
+    const wrapped = { toolId: "url-encoder", label: "a wrapped link", score: 82 };
+    expect(detectPastedContent("https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Fexample.com%2F&data=05%7C02&reserved=0", ids)).toEqual([wrapped]);
+    expect(detectPastedContent("https://urldefense.com/v3/__https://example.com/__;!!CQl3mcHX2A!Fz9$", ids)).toEqual([wrapped]);
+    expect(detectPastedContent("https://www.google.com/url?q=https://example.com/&sa=D", ids)).toEqual([wrapped]);
+    expect(detectPastedContent("https://example.com/path?url=https%3A%2F%2Fexample.org", ids)).toEqual([{ toolId: "url-encoder", label: "a URL", score: 80 }]);
+  });
+
   it("sends a valid IBAN to the Checksum tool", () => {
     expect(detectPastedContent("GB82 WEST 1234 5698 7654 32", ids)[0]).toEqual({ toolId: "checksum", label: "an IBAN", score: 85 });
     expect(first("DE89370400440532013000")).toBe("checksum");

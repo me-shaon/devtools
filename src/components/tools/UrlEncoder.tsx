@@ -11,7 +11,9 @@ import {
   buildUrlFromDetails,
   decodeUrl,
   encodeUrl,
+  isSafeHttpUrl,
   parseUrlDetails,
+  unwrapRedirect,
   type ParsedUrlDetails,
 } from "@/utils/url";
 
@@ -34,6 +36,10 @@ const FAQ_ITEMS: ToolFaqItem[] = [
   {
     q: "What does Parse URL do?",
     a: "It splits a full URL into protocol, credentials, host, port, path, hash, and query parameters. You can edit the parameters and copy the rebuilt URL. Parameter names and values are shown decoded and are encoded again when the URL is rebuilt.",
+  },
+  {
+    q: "Can it show where a Safe Link goes?",
+    a: "Yes. Paste the link in Parse URL. It unwraps Microsoft Safe Links, Google, Facebook, Slack, LinkedIn, and Proofpoint URL Defense links, up to 5 levels deep. The tool reads the link text only. It never opens the link or contacts the target. Mimecast links need the vendor's server, so the tool cannot unwrap them.",
   },
   {
     q: "When should I use Full URL instead of Component?",
@@ -101,6 +107,9 @@ export function UrlEncoder() {
   const addParam = () => {
     setParsed((prev) => (prev ? { ...prev, params: [...prev.params, { key: "", value: "" }] } : prev));
   };
+
+  const unwrapped = useMemo(() => (pendingParse.trim() ? unwrapRedirect(pendingParse) : null), [pendingParse]);
+  const unsafeTarget = unwrapped?.target ? !isSafeHttpUrl(unwrapped.target) : false;
 
   const rebuiltUrl = parsed ? buildUrlFromDetails(parsed) : "";
 
@@ -199,6 +208,33 @@ export function UrlEncoder() {
           <EditorPane title="Parts">
             {parsed ? (
               <div className="result-list">
+                {unwrapped?.target && (
+                  <>
+                    <div className="result-row">
+                      <span className="result-row-label">Unwrapped target</span>
+                      <span className="result-row-value" data-testid="unwrapped-target">{unwrapped.target}</span>
+                      <CopyButton value={unwrapped.target} iconOnly label="Copy unwrapped target" />
+                    </div>
+                    <div className="result-row">
+                      <span className="result-row-label">Wrapped by</span>
+                      <span className="result-row-value" style={{ fontFamily: "var(--font-ui)", overflowWrap: "normal" }}>{unwrapped.steps.map((step) => step.service).join(" → ")}</span>
+                      <button type="button" className="toolbar-text-button" onClick={() => setParseInput(unwrapped.target)}>
+                        Parse target
+                      </button>
+                    </div>
+                  </>
+                )}
+                {unsafeTarget && (
+                  <div className="workspace-notice" data-tone="warning" role="alert">
+                    The target is not an http or https link. Do not open it.
+                  </div>
+                )}
+                {unwrapped?.unresolved && (
+                  <div className="workspace-notice" data-tone="warning">
+                    This {unwrapped.unresolved} link needs the vendor's server to resolve.
+                  </div>
+                )}
+                {unwrapped?.note && <div className="workspace-notice" data-tone="warning">{unwrapped.note}</div>}
                 {parts.map(([label, value]) => (
                   <div key={label} className="result-row">
                     <span className="result-row-label">{label}</span>
