@@ -13,6 +13,7 @@ describe("tool registration", () => {
     "db-diagram",
     "email-reader",
     "otp-generator",
+    "text-encryption",
   ] as const)("registers %s for discovery and lazy loading", (id) => {
     expect(ALL_TOOLS.find((t) => t.id === id)?.keywords.length).toBeGreaterThan(
       0,
