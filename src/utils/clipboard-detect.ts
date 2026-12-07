@@ -1,6 +1,7 @@
 import { failed, parseCidr } from "@/utils/ip-cidr";
 import { readJson } from "@/utils/json-repair";
 import { looksLikeToon } from "@/utils/toon-detect";
+import { looksLikeUserAgent } from "@/utils/user-agent-detect";
 
 /** A tool suggestion for pasted text. Higher scores are surer matches. */
 export interface PasteSuggestion {
@@ -144,6 +145,7 @@ export function detectPastedContent(raw: string, availableToolIds: ReadonlySet<s
   if (/^\s*<(!doctype html|html|div|svg|section|body|head)\b/i.test(text)) {
     add(text.toLowerCase().includes("<svg") ? "svg-to-css" : "code-formatter", text.toLowerCase().includes("<svg") ? "SVG" : "HTML", 70);
   }
+  if (single && looksLikeUserAgent(text)) add("user-agent", "a user agent", 70);
   if (single && /%[0-9a-f]{2}/i.test(text) && !/\s/.test(text)) add("url-encoder", "URL-encoded text", 60);
   const compressed = compressedBase64(text);
   if (compressed) add("compression", compressed, compressed === "GZIP data" ? 95 : 75);

@@ -87,6 +87,7 @@
     "svgo": "^4.1.0",
     "tailwind-merge": "^2.6.0",
     "tailwindcss-animate": "^1.0.7",
+    "ua-parser-js": "~1.0.42",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
@@ -102,6 +103,7 @@
     "@types/react": "^18.3.23",
     "@types/react-dom": "^18.3.7",
     "@types/semver": "^7.8.0",
+    "@types/ua-parser-js": "^0.7.39",
     "@vitejs/plugin-react-swc": "^3.11.0",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.21.5",

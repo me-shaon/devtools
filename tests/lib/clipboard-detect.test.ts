@@ -91,6 +91,17 @@ describe("detectPastedContent", () => {
     expect(first("abcdefghijklmnopqrst")).toBeUndefined();
   });
 
+  it("sends a user agent to the User-Agent Parser", () => {
+    const chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    expect(detectPastedContent(chrome, ids)).toEqual([{ toolId: "user-agent", label: "a user agent", score: 70 }]);
+    expect(first("curl/8.4.0")).toBe("user-agent");
+    expect(first("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")).toBe("user-agent");
+    expect(first("curl -X GET https://example.com -A 'Mozilla/5.0'")).toBe("curl-to-code");
+    expect(first('{"userAgent": "Mozilla/5.0 (X11; Linux x86_64)"}')).toBe("json-viewer");
+    expect(first("https://example.com/?ua=Mozilla/5.0")).toBe("url-encoder");
+    expect(detectPastedContent(`${chrome}\n${chrome}`, ids).map((s) => s.toolId)).not.toContain("user-agent");
+  });
+
   it("only suggests tools that exist", () => {
     expect(detectPastedContent("curl https://example.com", new Set(["json-viewer"]))).toEqual([]);
   });
