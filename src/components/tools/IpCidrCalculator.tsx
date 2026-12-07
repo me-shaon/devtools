@@ -1,5 +1,6 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { Binary, Network, Split, SquareDashed } from "lucide-react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { Binary, Dices, Network, Split, SquareDashed } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -32,7 +33,7 @@ import {
   type CidrInfo,
   type ContainsResult,
 } from "@/utils/ip-cidr";
-import { readLooseIPv4, toOctalDotted } from "@/utils/ip-forms";
+import { generateUlaPrefix, readLooseIPv4, toOctalDotted, type UlaPrefix } from "@/utils/ip-forms";
 
 const EXAMPLES = [
   { label: "Private /24", value: "192.168.1.10/24" },
@@ -68,6 +69,10 @@ const FAQ_ITEMS: ToolFaqItem[] = [
   {
     q: "How does the tool write IPv6 addresses?",
     a: "It follows RFC 5952. Letters are lower case and leading zeros are removed. The longest run of two or more zero groups becomes \"::\". On a tie, the first run is compressed. An IPv4-mapped address ends in dotted form, such as ::ffff:192.0.2.1.",
+  },
+  {
+    q: "How does the tool make a unique local prefix?",
+    a: "It puts fd in front of a 40-bit global ID from your device's secure random source. RFC 4193 also describes a SHA-1 method with the time and a MAC address. That method only exists to get random bits, and the RFC allows any good random source. Pick one prefix per site and keep it.",
   },
   {
     q: "Does the tool send my addresses anywhere?",
@@ -121,6 +126,8 @@ export function IpCidrCalculator() {
   const [splitValue, setSplitValue] = useState("4");
   const [listMode, setListMode] = useState<ListMode>("range");
   const [listInput, setListInput] = useState("10.0.0.5 - 10.0.0.20");
+  const [ula, setUla] = useState<UlaPrefix | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const inputText = useDebouncedValue(input);
   const containsText = useDebouncedValue(containsInput);
@@ -167,6 +174,7 @@ export function IpCidrCalculator() {
             <div className="flex flex-wrap gap-2">
               <Input
                 id="ip-cidr-input"
+                ref={inputRef}
                 type="text"
                 aria-invalid={!result.ok}
                 spellCheck={false}
@@ -454,6 +462,54 @@ export function IpCidrCalculator() {
               {!list && <p className="text-sm text-muted-foreground">{listMode === "range" ? "Enter a start and an end address." : "Enter blocks to merge."}</p>}
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+          <div className="space-y-1.5">
+            <CardTitle className="flex items-center gap-2">
+              <Dices className="h-5 w-5" />
+              Unique local IPv6 prefix
+            </CardTitle>
+            <CardDescription>A random /48 block for a private IPv6 network (RFC 4193).</CardDescription>
+          </div>
+          <Button type="button" variant="outline" onClick={() => setUla(generateUlaPrefix())}>
+            Generate
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {ula ? (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <ValueRow label="Prefix" value={ula.prefix} />
+              <ValueRow label="Global ID" value={ula.globalId} />
+              <div className="space-y-1 md:col-span-2">
+                <Label className="text-xs text-muted-foreground">First /64 subnets</Label>
+                <div className="flex items-start gap-2">
+                  <ul className="min-w-0 flex-1 space-y-0.5 break-all rounded bg-muted p-2 font-mono text-sm" data-testid="value-First /64 subnets">
+                    {ula.subnets.map((subnet) => (
+                      <li key={subnet}>{subnet}</li>
+                    ))}
+                  </ul>
+                  <CopyButton value={ula.subnets.join("\n")} ariaLabel="Copy first /64 subnets" iconOnly />
+                </div>
+              </div>
+              <div className="md:col-span-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setInput(ula.prefix);
+                    inputRef.current?.focus();
+                  }}
+                >
+                  Use in calculator
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">No prefix yet. Each one uses 40 random bits from this device.</p>
+          )}
         </CardContent>
       </Card>
 

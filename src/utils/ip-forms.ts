@@ -1,8 +1,8 @@
 /**
- * IPv4 forms that inet_aton accepts: integer, hex, octal, and short forms. Only the IP / CIDR
- * Calculator imports this file, so it stays out of the main chunk.
+ * IPv4 forms that inet_aton accepts (integer, hex, octal, and short forms) and the IPv6 unique local
+ * prefix generator. Only the IP / CIDR Calculator imports this file, so it stays out of the main chunk.
  */
-import { failed, type Failure, type Parsed } from "@/utils/ip-cidr";
+import { failed, formatIPv6, type Failure, type Parsed } from "@/utils/ip-cidr";
 
 const ok = <T>(value: T): Parsed<T> => ({ ok: true, value });
 const fail = (error: string): Failure => ({ ok: false, error });
@@ -77,3 +77,30 @@ export const toOctalDotted = (value: bigint) =>
     const octet = (value >> shift) & 255n;
     return octet === 0n ? "0" : `0${octet.toString(8)}`;
   }).join(".");
+
+export interface UlaPrefix {
+  /** The /48 block, such as fd12:3456:789a::/48. */
+  prefix: string;
+  /** The 40-bit global ID in hex, such as 12:3456:789a. */
+  globalId: string;
+  /** The first four /64 subnets of the block. */
+  subnets: string[];
+}
+
+const cryptoFill = (bytes: Uint8Array) => crypto.getRandomValues(bytes);
+
+/**
+ * A random RFC 4193 unique local /48 prefix: fd followed by a 40-bit global ID. RFC 4193 suggests a
+ * SHA-1 method only to get random bits, so a secure random source is enough.
+ */
+export function generateUlaPrefix(random: (bytes: Uint8Array) => Uint8Array = cryptoFill): UlaPrefix {
+  const bytes = random(new Uint8Array(5));
+  const globalId = bytes.reduce((value, byte) => (value << 8n) | BigInt(byte), 0n);
+  const network = ((0xfdn << 40n) | globalId) << 80n;
+  const hex = globalId.toString(16).padStart(10, "0");
+  return {
+    prefix: `${formatIPv6(network)}/48`,
+    globalId: `${hex.slice(0, 2)}:${hex.slice(2, 6)}:${hex.slice(6)}`,
+    subnets: [0n, 1n, 2n, 3n].map((subnet) => `${formatIPv6(network | (subnet << 64n))}/64`),
+  };
+}

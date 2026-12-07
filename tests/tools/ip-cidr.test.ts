@@ -24,7 +24,7 @@ import {
   toHex,
   type CidrInfo,
 } from "@/utils/ip-cidr";
-import { parseIPv4Loose, readLooseIPv4, toOctalDotted } from "@/utils/ip-forms";
+import { generateUlaPrefix, parseIPv4Loose, readLooseIPv4, toOctalDotted } from "@/utils/ip-forms";
 
 const info = (text: string): CidrInfo => {
   const result = calculateCidr(text);
@@ -418,5 +418,36 @@ describe("loose IPv4 forms", () => {
     for (const text of ["1", "192", "255", "192.168", "192.168.1", "192.168.1.", "10.0.0.1/8", "3232235777/24", "3232235777 255.0.0.0", "1.2.3.300", "cafe"]) {
       expect(readLooseIPv4(text)).toBeNull();
     }
+  });
+});
+
+describe("unique local IPv6 prefix", () => {
+  it("builds the prefix and the first /64 subnets from 40 random bits", () => {
+    const fixed = (bytes: Uint8Array) => {
+      bytes.set([0x12, 0x34, 0x56, 0x78, 0x9a]);
+      return bytes;
+    };
+    expect(generateUlaPrefix(fixed)).toEqual({
+      prefix: "fd12:3456:789a::/48",
+      globalId: "12:3456:789a",
+      subnets: ["fd12:3456:789a::/64", "fd12:3456:789a:1::/64", "fd12:3456:789a:2::/64", "fd12:3456:789a:3::/64"],
+    });
+  });
+
+  it("keeps leading zeros in the global ID", () => {
+    const zeros = (bytes: Uint8Array) => {
+      bytes.set([0x00, 0x00, 0x05, 0x00, 0x0a]);
+      return bytes;
+    };
+    expect(generateUlaPrefix(zeros)).toMatchObject({ prefix: "fd00:5:a::/48", globalId: "00:0005:000a" });
+  });
+
+  it("uses a random source by default, and the prefix is a unique local block", () => {
+    const { prefix } = generateUlaPrefix();
+    expect(prefix).toMatch(/^fd[0-9a-f]{2}(:[0-9a-f]{1,4}){2}::\/48$/);
+    const result = info(prefix);
+    expect(result.prefix).toBe(48);
+    expect(result.type.label).toBe("Unique local");
+    expect(generateUlaPrefix().prefix).not.toBe(prefix);
   });
 });

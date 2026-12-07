@@ -128,4 +128,24 @@ describe("IpCidrCalculator", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent('"192.168.1" has 3'));
     expect(screen.queryByText(/ form of /)).toBeNull();
   });
+
+  it("generates nothing on open and makes a unique local prefix on request", () => {
+    render(<IpCidrCalculator />);
+    expect(screen.queryByTestId("value-Prefix")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use in calculator" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+    expect(value("Prefix")).toMatch(/^fd[0-9a-f]{2}:.*::\/48$/);
+    expect(value("Global ID")).toMatch(/^[0-9a-f]{2}:[0-9a-f]{4}:[0-9a-f]{4}$/);
+    expect(screen.getByTestId("value-First /64 subnets").querySelectorAll("li")).toHaveLength(4);
+  });
+
+  it("puts the generated prefix into the calculator", async () => {
+    render(<IpCidrCalculator />);
+    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+    const prefix = value("Prefix");
+    fireEvent.click(screen.getByRole("button", { name: "Use in calculator" }));
+    expect(screen.getByLabelText("Address or CIDR block")).toHaveValue(prefix);
+    await waitFor(() => expect(value("CIDR block")).toBe(prefix));
+    expect(within(screen.getByLabelText("Address type")).getByText("Unique local")).toBeInTheDocument();
+  });
 });

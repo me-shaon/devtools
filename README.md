@@ -124,7 +124,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 
 ### Network
 
-- **IP / CIDR Calculator** - Get the network, broadcast, host range, masks, and address type for IPv4 and IPv6 blocks, read integer, hex, and octal IPv4 forms, and split, merge, or check ranges
+- **IP / CIDR Calculator** - Get the network, broadcast, host range, masks, and address type for IPv4 and IPv6 blocks, read integer, hex, and octal IPv4 forms, split, merge, or check ranges, and generate IPv6 unique local prefixes
 - **HAR Viewer** - Filter, sort, and inspect the requests in a .har file from the browser, copy a request as cURL, and save a sanitized copy without credentials and cookies
 - **Email Reader** - Open .eml and Outlook .msg files to read the sender, recipients, headers, and body, preview HTML mail without loading remote images, and save attachments
 - **Email Header Analyzer** - Paste the headers of a message to see each server it passed through, the delay at each hop, and the SPF, DKIM, DMARC, and ARC results
