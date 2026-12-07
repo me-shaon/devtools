@@ -76,7 +76,7 @@ const lazyNamed = <T extends Record<string, ComponentType>>(
 export const ALL_TOOLS = [
   { icon: FileJson, name: "JSON Viewer", id: "json-viewer", category: "Development Tools", keywords: ["json", "format", "pretty", "minify", "validate", "jsonpath", "query", "python dict", "ruby hash", "js object", "json5", "jsonc", "ndjson", "jsonl", "repair"] },
   { icon: Code, name: "Code Playground", id: "code-playground", category: "Development Tools", keywords: ["javascript", "js", "html", "css", "run", "editor"] },
-  { icon: Terminal, name: "Regex Tester", id: "regex-generator", category: "Development Tools", keywords: ["regex", "regexp", "pattern", "match", "replace", "capture group", "regex generator"] },
+  { icon: Terminal, name: "Regex Tester", id: "regex-generator", category: "Development Tools", keywords: ["regex", "regexp", "pattern", "match", "replace", "capture group", "regex generator", "cheatsheet", "lookbehind", "named group"] },
   { icon: Type, name: "JSON to Code", id: "json-typescript", category: "Development Tools", keywords: ["typescript", "ts", "interface", "types", "go", "golang", "struct", "rust", "serde", "python", "dataclass", "pydantic", "swift", "codable", "kotlin", "json schema", "codegen", "model"] },
   { icon: FileCheck, name: "JSON Schema Validator", id: "json-schema", category: "Development Tools", keywords: ["json schema", "validate", "validator", "ajv", "draft 2020-12", "draft-07", "openapi", "kubernetes", "yaml"] },
   { icon: FileDiff, name: "JSON Diff", id: "json-diff", category: "Development Tools", keywords: ["json diff", "compare", "difference", "json patch", "rfc 6902", "structural", "yaml", "jsonpath"] },

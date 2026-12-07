@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type UIEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type UIEvent } from "react";
 import { Regex } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -18,6 +18,7 @@ import {
   type RegexResult,
 } from "@/utils/regex";
 import { runRegexInWorker } from "@/utils/regex-runner";
+import { REGEX_CHEATSHEET, filterCheatsheet, insertText, type CheatsheetGroup, type CheatsheetRow } from "@/utils/regex-cheatsheet";
 
 type Mode = "match" | "replace";
 
@@ -48,29 +49,6 @@ const FLAG_LABELS: Record<RegexFlag, string> = {
   s: "Dot all: . also matches line breaks",
   u: "Unicode: read code points and allow \\p{…}",
 };
-
-const CHEAT_SHEET: [string, string][] = [
-  [".", "Any character except a line break"],
-  ["\\d \\w \\s", "Digit, word character, whitespace"],
-  ["\\D \\W \\S", "Not a digit, word character, whitespace"],
-  ["[abc] [^abc]", "One of a, b, c / none of them"],
-  ["^ $", "Start / end of text (of line with m)"],
-  ["\\b", "Word boundary"],
-  ["* + ?", "0 or more, 1 or more, 0 or 1"],
-  ["{2,5}", "2 to 5 times"],
-  ["*? +?", "As few as possible (lazy)"],
-  ["(…)", "Capture group"],
-  ["(?<name>…)", "Named capture group"],
-  ["(?:…)", "Group without capture"],
-  ["a|b", "a or b"],
-  ["(?=…) (?!…)", "Followed by / not followed by"],
-  ["(?<=…) (?<!…)", "Preceded by / not preceded by"],
-  ["\\1 \\k<name>", "Same text as a group again"],
-  ["$1 $<name>", "Replace: text of a group"],
-  ["$&", "Replace: the whole match"],
-  ["$` $'", "Replace: text before / after the match"],
-  ["$$", "Replace: a literal $"],
-];
 
 const FAQ_ITEMS: ToolFaqItem[] = [
   {
@@ -137,18 +115,74 @@ function MatchList({ matches }: { matches: RegexMatch[] }) {
   );
 }
 
-function CheatSheet() {
+interface CheatSheetProps {
+  replacing: boolean;
+  flags: string;
+  onInsert: (row: CheatsheetRow, kind: CheatsheetGroup["kind"]) => void;
+  onToggleFlag: (flag: RegexFlag) => void;
+}
+
+// The Replacement group only applies in Replace mode, so Match mode hides it.
+const MATCH_GROUPS = REGEX_CHEATSHEET.filter((group) => group.kind !== "replacement");
+const FLAG_NOTE = `Only ${REGEX_FLAGS.slice(0, -1).join(", ")}, and ${REGEX_FLAGS[REGEX_FLAGS.length - 1]} toggle here.`;
+
+function CheatSheet({ replacing, flags, onInsert, onToggleFlag }: CheatSheetProps) {
+  const [query, setQuery] = useState("");
+  const id = useId();
+  const groups = filterCheatsheet(query, replacing ? REGEX_CHEATSHEET : MATCH_GROUPS);
   return (
     <details className="tool-help">
       <summary>Cheat sheet</summary>
-      <dl className="tool-help-content regex-cheatsheet">
-        {CHEAT_SHEET.map(([token, meaning]) => (
-          <div key={token}>
-            <dt>{token}</dt>
-            <dd>{meaning}</dd>
+      <div className="tool-help-content regex-cheatsheet">
+        <div className="regex-cheatsheet-bar">
+          <Input
+            type="search"
+            className="h-7 text-xs"
+            aria-label="Filter tokens"
+            placeholder="Filter tokens"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </div>
+        {groups.length === 0 ? (
+          <p className="regex-cheatsheet-empty">No tokens match.</p>
+        ) : (
+          <div className="regex-cheatsheet-groups">
+            {groups.map((group, g) => (
+              <section key={group.title} aria-labelledby={`${id}-${g}`}>
+                <h3 id={`${id}-${g}`}>{group.title}</h3>
+                <dl>
+                  {group.rows.map((row) => (
+                    <div key={row.token}>
+                      <dt>
+                        {group.kind === "flag" && !row.flag ? (
+                          <code>{row.token}</code>
+                        ) : group.kind === "flag" && row.flag ? (
+                          <button
+                            type="button"
+                            aria-pressed={flags.includes(row.flag)}
+                            onClick={() => onToggleFlag(row.flag!)}
+                          >
+                            {row.token}
+                          </button>
+                        ) : (
+                          <button type="button" onClick={() => onInsert(row, group.kind)}>
+                            {row.token}
+                          </button>
+                        )}
+                      </dt>
+                      <dd>{row.meaning}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {group.kind === "flag" && <p className="regex-cheatsheet-note">{FLAG_NOTE}</p>}
+              </section>
+            ))}
           </div>
-        ))}
-      </dl>
+        )}
+      </div>
     </details>
   );
 }
@@ -161,6 +195,18 @@ export function RegexGenerator() {
   const [replacement, setReplacement] = useState("");
   const [result, setResult] = useState<RegexResult | null>(null);
   const highlightRef = useRef<HTMLDivElement>(null);
+  const patternRef = useRef<HTMLInputElement>(null);
+  const replacementRef = useRef<HTMLInputElement>(null);
+  // After a cheatsheet insert, the field gets focus back with the caret in or after the new text.
+  const pendingCaret = useRef<{ field: HTMLInputElement; start: number; end: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const pending = pendingCaret.current;
+    if (!pending) return;
+    pendingCaret.current = null;
+    pending.field.focus();
+    pending.field.setSelectionRange(pending.start, pending.end);
+  });
 
   const livePattern = useDebouncedValue(pattern);
   const text = useDebouncedValue(input);
@@ -207,6 +253,14 @@ export function RegexGenerator() {
     event.preventDefault();
     setPattern(parsed.pattern);
     setFlags(parsed.flags);
+  };
+
+  const insertToken = (row: CheatsheetRow, kind: CheatsheetGroup["kind"]) => {
+    const field = kind === "replacement" ? replacementRef.current : patternRef.current;
+    if (!field) return;
+    const next = insertText(field.value, field.selectionStart, field.selectionEnd, row.insert ?? row.token, row.select);
+    pendingCaret.current = { field, start: next.selectionStart, end: next.selectionEnd };
+    (kind === "replacement" ? setReplacement : setPattern)(next.value);
   };
 
   const syncScroll = (event: UIEvent<HTMLTextAreaElement>) => {
@@ -288,6 +342,7 @@ export function RegexGenerator() {
             <label htmlFor="regex-pattern" className="sr-only">Pattern</label>
             <span aria-hidden="true">/</span>
             <Input
+              ref={patternRef}
               id="regex-pattern"
               className="h-7 text-xs font-mono"
               value={pattern}
@@ -305,6 +360,7 @@ export function RegexGenerator() {
             <label className="regex-field" htmlFor="regex-replacement">
               <span className="whitespace-nowrap">Replace with</span>
               <Input
+                ref={replacementRef}
                 id="regex-replacement"
                 className="h-7 text-xs font-mono"
                 value={replacement}
@@ -375,7 +431,12 @@ export function RegexGenerator() {
       }
       help={
         <>
-          <CheatSheet />
+          <CheatSheet
+            replacing={replacing}
+            flags={flags}
+            onInsert={insertToken}
+            onToggleFlag={(flag) => setFlags(toggleFlag(flags, flag))}
+          />
           <ToolFaqSection items={FAQ_ITEMS} />
         </>
       }

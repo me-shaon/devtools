@@ -78,7 +78,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 
 - **JSON Viewer** - Format, minify, sort, and query JSON live, convert it to YAML or XML, and repair JSON5, NDJSON, and Python, Ruby, or JavaScript literals
 - **Code Playground** - Experiment with JavaScript, HTML, and CSS
-- **Regex Tester** - Test a pattern as you type, with highlighted matches, capture groups, and live replace
+- **Regex Tester** - Test a pattern as you type, with highlighted matches, capture groups, live replace, and a cheatsheet that inserts tokens on click
 - **JSON to Code** - Generate TypeScript, Go, Rust, Python, Swift, and Kotlin types, or a JSON Schema, from JSON
 - **JSON Schema Validator** - Check JSON or YAML against a JSON Schema as you type, and click each error to find the failing value
 - **JSON Diff** - Compare two JSON or YAML documents by value, list changes by path, match array items by key, and copy the changes as a JSON Patch

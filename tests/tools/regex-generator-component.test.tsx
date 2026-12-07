@@ -79,6 +79,78 @@ describe("RegexGenerator", () => {
     expect(screen.getByText("How do I use groups in the replacement?")).toBeInTheDocument();
   });
 
+  it("inserts a cheatsheet token at the caret and keeps focus on the pattern", async () => {
+    render(<RegexGenerator />);
+    type("Pattern", "ab");
+    type("Test text", "a12b");
+    const field = screen.getByLabelText("Pattern") as HTMLInputElement;
+    field.setSelectionRange(1, 1);
+    fireEvent.click(screen.getByText("Cheat sheet"));
+    fireEvent.click(screen.getByRole("button", { name: "\\d" }));
+    expect(field).toHaveValue("a\\db");
+    expect(field).toHaveFocus();
+    expect(field.selectionStart).toBe(3);
+
+    fireEvent.click(screen.getByRole("button", { name: "\\d" }));
+    expect(field).toHaveValue("a\\d\\db");
+    expect(await screen.findByText("Matches (1)")).toBeInTheDocument();
+  });
+
+  it("appends a token to the end of a pattern without a caret", () => {
+    render(<RegexGenerator />);
+    fireEvent.click(screen.getByRole("button", { name: "(?<name>…)" }));
+    const field = screen.getByLabelText("Pattern") as HTMLInputElement;
+    expect(field).toHaveValue("(?<name>)");
+    expect(field.value.slice(field.selectionStart!, field.selectionEnd!)).toBe("name");
+  });
+
+  it("puts the caret inside the brackets of an inserted class", () => {
+    render(<RegexGenerator />);
+    type("Pattern", "ab");
+    const field = screen.getByLabelText("Pattern") as HTMLInputElement;
+    field.setSelectionRange(1, 1);
+    fireEvent.click(screen.getByRole("button", { name: "[abc]" }));
+    expect(field).toHaveValue("a[]b");
+    expect(field).toHaveFocus();
+    expect(field.selectionStart).toBe(2);
+    expect(field.selectionEnd).toBe(2);
+  });
+
+  it("shows replacement tokens only in Replace mode and inserts them in the replacement", () => {
+    render(<RegexGenerator />);
+    expect(screen.queryByRole("heading", { name: "Replacement tokens" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "$&" })).not.toBeInTheDocument();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Replace" }));
+    expect(screen.getByRole("heading", { name: "Replacement tokens" })).toBeInTheDocument();
+    type("Replace with", "x");
+    fireEvent.click(screen.getByRole("button", { name: "$&" }));
+    const replacement = screen.getByLabelText("Replace with");
+    expect(replacement).toHaveValue("x$&");
+    expect(replacement).toHaveFocus();
+    expect(screen.getByLabelText("Pattern")).toHaveValue("");
+  });
+
+  it("toggles offered flags from the cheatsheet and lists the others as text", () => {
+    render(<RegexGenerator />);
+    const flags = screen.getByRole("region", { name: "Flags" });
+    const ignoreCase = within(flags).getByRole("button", { name: "i" });
+    expect(ignoreCase).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(ignoreCase);
+    expect(ignoreCase).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /^Ignore case/ })).toHaveAttribute("aria-pressed", "true");
+    expect(within(flags).queryByRole("button", { name: "y" })).not.toBeInTheDocument();
+    expect(within(flags).getByText("y")).toBeInTheDocument();
+  });
+
+  it("filters the cheatsheet", () => {
+    render(<RegexGenerator />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter tokens" }), { target: { value: "look" } });
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Lookaround"]);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter tokens" }), { target: { value: "zzzz" } });
+    expect(screen.getByText("No tokens match.")).toBeInTheDocument();
+  });
+
   it("is named Regex Tester and still found by its old name", () => {
     const ids = (query: string) => searchTools([...ALL_TOOLS], query).map((tool) => tool.id);
     expect(ALL_TOOLS.find((tool) => tool.id === "regex-generator")?.name).toBe("Regex Tester");
