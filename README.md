@@ -1,6 +1,6 @@
 # DevTools
 
-A desktop workspace with 65 developer utilities for macOS, Windows, and Linux. Format JSON, inspect tokens and certificates, convert data, generate code, and prepare text and images for AI workflows with local processing.
+A desktop workspace with 66 developer utilities for macOS, Windows, and Linux. Format JSON, inspect tokens and certificates, convert data, generate code, and prepare text and images for AI workflows with local processing.
 
 ![DevTools — everyday developer tools in one free, offline app for macOS, Windows, and Linux. Your data never leaves your computer.](assets/readme-banner.jpg)
 
@@ -126,6 +126,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 - **Email Reader** - Open .eml and Outlook .msg files to read the sender, recipients, headers, and body, preview HTML mail without loading remote images, and save attachments
 - **Email Header Analyzer** - Paste the headers of a message to see each server it passed through, the delay at each hop, and the SPF, DKIM, DMARC, and ARC results
 - **HTTP Status Codes** - Search every registered status code and common nginx and Cloudflare codes, with a plain-English cause and the RFC section
+- **MIME Types** - Look up the type for an extension or the extensions for a type, and check a file's content against its extension
 
 ### Time & Date
 

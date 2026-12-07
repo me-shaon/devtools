@@ -548,6 +548,7 @@ body:has(.workspace[data-platform="darwin"]) .html-preview-full > .editor-toolba
 .workspace-notice { padding: 8px 16px; font-size: 12px; border-bottom: 1px solid hsl(var(--border) / .5); }
 .workspace-notice[data-tone="error"] { color: hsl(var(--destructive)); }
 .workspace-notice[data-tone="success"] { color: hsl(var(--success)); }
+.workspace-notice[data-tone="warning"] { color: hsl(var(--warning)); }
 .workspace-help { border-top: 1px solid hsl(var(--border)); font-size: 12px; color: hsl(var(--muted-foreground)); max-height: 40%; overflow: auto; flex-shrink: 0; }
 .workspace-help .tool-help { border-top: 0; padding: 4px 16px; }
 @media (max-width: 640px) { .result-row { grid-template-columns: 1fr auto; } .result-row-label { grid-column: 1 / -1; } }
