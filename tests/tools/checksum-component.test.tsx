@@ -28,4 +28,23 @@ describe("Checksum", () => {
     openFile(file);
     expect(await screen.findByText("fixture.txt · 9 bytes")).toBeInTheDocument();
   });
+
+  it("validates an IBAN and shows its parts", async () => {
+    render(<Checksum />);
+    change("Checksum operation", "iban");
+    change("Input", "gb82 west 1234 5698 7654 32");
+    expect(await screen.findByText("Valid IBAN")).toBeInTheDocument();
+    expect(screen.getByText("GB82 WEST 1234 5698 7654 32")).toBeInTheDocument();
+    expect(screen.getByText("United Kingdom (GB)")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows why an IBAN is invalid", async () => {
+    render(<Checksum />);
+    change("Checksum operation", "iban");
+    change("Input", "GB82WEST12345698765433");
+    expect(await screen.findByText("Invalid IBAN")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("The check digits do not match.");
+    expect(screen.queryByText("Valid IBAN")).not.toBeInTheDocument();
+  });
 });

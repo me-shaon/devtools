@@ -138,7 +138,7 @@ export const ALL_TOOLS = [
   { icon: Coins, name: "Token Counter", id: "token-counter", category: "AI Tools", keywords: ["tokens", "tokenizer", "gpt", "openai", "o200k", "llm", "prompt", "cost", "context window", "claude"] },
   { icon: Sparkles, name: "AI Text Cleaner", id: "ai-text-cleaner", category: "AI Tools", keywords: ["clean text", "invisible characters", "zero width", "smart quotes", "em dash", "citations", "markdown", "chatgpt", "normalize"] },
   { icon: CodeXml, name: "XML Inspector", id: "xml-inspector", category: "Development Tools", keywords: ["xml", "xpath", "namespace", "format", "minify"] },
-  { icon: Hash, name: "Checksum", id: "checksum", category: "Utilities", keywords: ["crc", "crc32", "crc32c", "crc16", "modbus", "luhn", "check digit"] },
+  { icon: Hash, name: "Checksum", id: "checksum", category: "Utilities", keywords: ["crc", "crc32", "crc32c", "crc16", "modbus", "luhn", "check digit", "iban", "bank account", "mod 97", "iso 13616", "bban"] },
   { icon: LockKeyhole, name: "Text Encryption", id: "text-encryption", category: "Utilities", keywords: ["aes", "encrypt", "decrypt", "cipher", "aes-gcm", "aes-256", "openssl enc", "password", "pbkdf2", "symmetric"] },
   { icon: FileSearch, name: "ASN.1 Inspector", id: "asn1-inspector", category: "Development Tools", keywords: ["asn1", "asn.1", "der", "ber", "pem", "oid", "binary"] },
   { icon: Clock, name: "Stopwatch", id: "stopwatch", category: "Time & Date", keywords: ["stopwatch", "timer", "elapsed", "laps", "split"] },

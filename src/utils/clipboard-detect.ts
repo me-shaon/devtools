@@ -1,3 +1,4 @@
+import { looksLikeIban } from "@/utils/iban-mod97";
 import { failed, parseCidr } from "@/utils/ip-cidr";
 import { readJson } from "@/utils/json-repair";
 import { looksLikeToon } from "@/utils/toon-detect";
@@ -137,6 +138,7 @@ export function detectPastedContent(raw: string, availableToolIds: ReadonlySet<s
   if (single && /^-?0(x[0-9a-f_]+|o[0-7_]+|b[01_]+)$/i.test(text)) add("number-base", "a number literal", 80);
   const ip = single ? ipPaste(text) : null;
   if (ip) add("ip-cidr", ip, 85);
+  if (single && looksLikeIban(text)) add("checksum", "an IBAN", 85);
   if (single && /^(sudo\s+)?chmod\s+(--?[A-Za-z][\w-]*\s+)*([0-7]{3,4}|[ugoa]*[-+=][rwxXst]*(,[ugoa]*[-+=][rwxXst]*)*)\s+\S/.test(text)) add("chmod-calculator", "a chmod command", 95);
   if (single && /^[-dlbcps][r-][w-][xsS-][r-][w-][xsS-][r-][w-][xtT-][.@+]?$/.test(text)) add("chmod-calculator", "a file mode", 85);
   if (single && /^https?:\/\/\S+$/i.test(text)) add("url-encoder", "a URL", 80);

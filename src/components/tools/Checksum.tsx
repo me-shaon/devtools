@@ -7,6 +7,7 @@ import {
   decodeHex,
   luhnCheckDigit,
   luhnValid,
+  validateIban,
   type CrcPreset,
 } from "@/utils/checksum";
 import { blobSource } from "@/utils/byte-source";
@@ -49,6 +50,7 @@ export function Checksum() {
     try {
       if (bytes instanceof Error) throw bytes;
       if (bytes) output = crc(bytes, preset);
+      else if (mode === "iban") output = "";
       else if (text)
         output =
           mode === "validate"
@@ -61,6 +63,11 @@ export function Checksum() {
     }
     return { output, error };
   }, [bytes, text, mode, preset]);
+  const iban = useMemo(
+    () => (mode === "iban" && text.trim() ? validateIban(text) : null),
+    [mode, text],
+  );
+  const ibanErrors = iban && !iban.valid ? iban.errors : [];
   const p = CRC_PRESETS[preset];
   return (
     <ToolWorkspace
@@ -82,6 +89,7 @@ export function Checksum() {
               <option value="crc">CRC</option>
               <option value="validate">Validate Luhn</option>
               <option value="generate">Append Luhn check digit</option>
+              <option value="iban">Validate IBAN</option>
             </select>
           </label>
           {mode === "crc" && (
@@ -147,11 +155,23 @@ export function Checksum() {
         </>
       }
       notice={
-        (error || fileError) && (
+        (error || fileError) ? (
           <div className="workspace-notice" data-tone="error" role="alert">
             {error || fileError}
           </div>
-        )
+        ) : ibanErrors.length > 0 ? (
+          <div className="workspace-notice" data-tone="error" role="alert">
+            {ibanErrors.length === 1 ? (
+              ibanErrors[0]
+            ) : (
+              <ul className="list-disc pl-5">
+                {ibanErrors.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null
       }
       first={
         <EditorPane
@@ -185,7 +205,9 @@ export function Checksum() {
               placeholder={
                 mode === "crc"
                   ? "Enter text or hex bytes"
-                  : "Enter digits, preserving leading zeroes"
+                  : mode === "iban"
+                    ? "Enter an IBAN, such as GB82 WEST 1234 5698 7654 32"
+                    : "Enter digits, preserving leading zeroes"
               }
             />
           )}
@@ -195,13 +217,50 @@ export function Checksum() {
         <EditorPane
           title="Result"
           actions={
-            <CopyButton value={busy || error || fileError ? "" : output} />
+            <CopyButton
+              value={
+                busy || error || fileError
+                  ? ""
+                  : iban
+                    ? iban.valid
+                      ? iban.electronic
+                      : ""
+                    : output
+              }
+            />
           }
         >
           {busy ? (
             <PaneEmpty title="Reading file" />
           ) : error || fileError ? (
             <PaneEmpty title="Check your input" />
+          ) : iban ? (
+            <div className="space-y-3 p-4 text-sm">
+              <p className="font-semibold">
+                {iban.valid ? "Valid IBAN" : "Invalid IBAN"}
+              </p>
+              {iban.valid && (
+                <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1.5">
+                  <dt className="text-muted-foreground">Country</dt>
+                  <dd>
+                    {iban.countryName} ({iban.country})
+                  </dd>
+                  <dt className="text-muted-foreground">Check digits</dt>
+                  <dd className="font-mono">{iban.checkDigits}</dd>
+                  <dt className="text-muted-foreground">BBAN</dt>
+                  <dd className="break-all font-mono">{iban.bban}</dd>
+                  <dt className="text-muted-foreground">Printed form</dt>
+                  <dd className="flex min-w-0 items-center gap-2">
+                    <span className="break-words font-mono">{iban.printed}</span>
+                    <CopyButton
+                      value={iban.printed}
+                      iconOnly
+                      ariaLabel="Copy printed form"
+                    />
+                  </dd>
+                </dl>
+              )}
+            </div>
           ) : (
             <pre className="p-4 whitespace-pre-wrap break-all font-mono">
               {output}
@@ -226,7 +285,9 @@ export function Checksum() {
         <span>
           {mode === "crc"
             ? `${preset} · ${p.width} bits`
-            : "Luhn checks structure, not whether an account exists"}
+            : mode === "iban"
+              ? "Checks the format and check digits, not whether the account exists"
+              : "Luhn checks structure, not whether an account exists"}
         </span>
       }
     />

@@ -114,6 +114,16 @@ describe("detectPastedContent", () => {
     expect(detectPastedContent(`${chrome}\n${chrome}`, ids).map((s) => s.toolId)).not.toContain("user-agent");
   });
 
+  it("sends a valid IBAN to the Checksum tool", () => {
+    expect(detectPastedContent("GB82 WEST 1234 5698 7654 32", ids)[0]).toEqual({ toolId: "checksum", label: "an IBAN", score: 85 });
+    expect(first("DE89370400440532013000")).toBe("checksum");
+    expect(first("fr1420041010050500013m02606")).toBe("checksum");
+    expect(first("GB82WEST12345698765433")).not.toBe("checksum");
+    expect(first("AB12")).toBeUndefined();
+    expect(first("79927398713")).toBeUndefined();
+    expect(first("4111111111111111")).toBeUndefined();
+  });
+
   it("only suggests tools that exist", () => {
     expect(detectPastedContent("curl https://example.com", new Set(["json-viewer"]))).toEqual([]);
   });
