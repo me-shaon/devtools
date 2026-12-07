@@ -63,6 +63,7 @@ import {
   Tags,
   Terminal,
   Type,
+  TypeOutline,
 } from "lucide-react";
 
 const lazyNamed = <T extends Record<string, ComponentType>>(
@@ -128,6 +129,7 @@ export const ALL_TOOLS = [
   { icon: FileJson, name: "API Formatter", id: "api-formatter", category: "Text Tools", keywords: ["api", "rest", "graphql", "response"] },
   { icon: ScanText, name: "String Inspector", id: "string-inspector", category: "Text Tools", keywords: ["count", "characters", "words", "bytes", "unicode", "invisible", "zero width", "normalization", "normalize", "nfc", "nfd", "nfkc", "nfkd", "combining characters", "unicode equivalence"] },
   { icon: ListOrdered, name: "Line Tools", id: "line-tools", category: "Text Tools", keywords: ["split", "join", "wrap", "replace", "sum", "product", "sort", "dedupe", "unique", "lines", "shuffle", "reverse", "filter", "grep", "compare lists", "set difference", "intersection"] },
+  { icon: TypeOutline, name: "ASCII Art", id: "ascii-art", category: "Text Tools", keywords: ["ascii art", "figlet", "banner", "text art", "big text", "cli banner", "readme banner", "toilet", "code comment banner"] },
   { icon: Ruler, name: "Unit Converter", id: "unit-converter", category: "Utilities", keywords: ["units", "length", "weight", "temperature", "currency"] },
   { icon: FileLock2, name: "chmod Calculator", id: "chmod-calculator", category: "Utilities", keywords: ["chmod", "permissions", "file mode", "octal", "rwx", "umask", "setuid", "setgid", "sticky bit", "ls -l"] },
   { icon: ShieldOff, name: "Image Metadata Cleaner", id: "image-metadata", category: "AI Tools", keywords: ["exif", "metadata", "remove metadata", "gps", "c2pa", "content credentials", "ai generated", "stable diffusion prompt", "privacy", "strip exif"] },
@@ -172,6 +174,7 @@ export const TOOL_COMPONENTS: Record<ToolId, LazyExoticComponent<ComponentType>>
   "certificate-decoder": lazyNamed(() => import("@/components/tools/CertificateDecoder"), "CertificateDecoder"),
   "meta-tags": lazyNamed(() => import("@/components/tools/MetaTags"), "MetaTags"),
   "keycode-info": lazyNamed(() => import("@/components/tools/KeycodeInfo"), "KeycodeInfo"),
+  "ascii-art": lazyNamed(() => import("@/components/tools/AsciiArt"), "AsciiArt"),
   "html-preview": lazyNamed(() => import("@/components/tools/HtmlPreview"), "HtmlPreview"),
   "html-to-jsx": lazyNamed(() => import("@/components/tools/HtmlToJsx"), "HtmlToJsx"),
   "svg-to-css": lazyNamed(() => import("@/components/tools/SvgToCss"), "SvgToCss"),

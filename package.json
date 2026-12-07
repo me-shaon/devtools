@@ -66,6 +66,7 @@
     "clsx": "^2.1.1",
     "dompurify": "^3.4.17",
     "fflate": "^0.8.2",
+    "figlet": "^1.13.0",
     "gpt-tokenizer": "^4.0.0",
     "image-q": "^4.0.0",
     "input-otp": "^1.4.2",
