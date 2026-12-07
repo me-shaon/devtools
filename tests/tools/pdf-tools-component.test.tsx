@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { unzipSync } from "fflate";
 import { PDFDocument } from "pdf-lib";
@@ -127,5 +129,33 @@ describe("PdfTools", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Remove dot.png" }));
     expect(screen.getByText("Pages appear here")).toBeInTheDocument();
+  });
+
+  it("checks the signatures of a signed PDF", async () => {
+    render(<PdfTools />);
+    const signatures = screen.getByRole("button", { name: "Signatures" });
+    expect(signatures).toBeDisabled();
+    const signed = readFileSync(resolve(__dirname, "fixtures/pdf-signature/signed.pdf"));
+    await addFiles([new File([signed], "signed.pdf", { type: "application/pdf" })]);
+    await waitFor(() => expect(pageItems()).toHaveLength(1));
+
+    fireEvent.click(signatures);
+    const dialog = await screen.findByRole("dialog", { name: "Signatures" });
+    await waitFor(() => expect(within(dialog).getByText("Valid")).toBeInTheDocument());
+    expect(within(dialog).getByText("DevTools Test Signer")).toBeInTheDocument();
+    expect(within(dialog).getByText("DevTools Test Root")).toBeInTheDocument();
+    expect(within(dialog).getByText("Whole document")).toBeInTheDocument();
+    expect(within(dialog).getByText("Revocation is not checked. Trust is not checked.")).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close signatures" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("says when a PDF has no signatures", async () => {
+    render(<PdfTools />);
+    await addFiles([await pdfFile("plain.pdf", [200])]);
+    await waitFor(() => expect(pageItems()).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Signatures" }));
+    expect(await screen.findByText("This PDF has no digital signatures.")).toBeInTheDocument();
   });
 });
