@@ -8,17 +8,21 @@ import { CodeTextarea, EditorPane, PaneEmpty, ToolWorkspace } from "@/components
 import {
   convertIdn,
   decodeBackslash,
+  decodeBinary,
   decodeHex,
   decodeHtml,
+  decodeNato,
   decodeUnicode,
   encodeBackslash,
+  encodeBinary,
   encodeHex,
   encodeHtml,
+  encodeNato,
   encodeUnicode,
   type EscapeResult,
 } from "@/utils/escape";
 
-type Mode = "html" | "backslash" | "unicode" | "hex" | "punycode";
+type Mode = "html" | "backslash" | "unicode" | "hex" | "binary" | "nato" | "punycode";
 type Direction = "encode" | "decode";
 
 const FAQ_ITEMS: ToolFaqItem[] = [
@@ -35,6 +39,22 @@ const FAQ_ITEMS: ToolFaqItem[] = [
     a: "Plain digits such as `48656c6c6f`, bytes split by spaces, colons, commas, or dashes, and bytes with `0x` or `\\x` prefixes. The bytes must be valid UTF-8.",
   },
   {
+    q: "How does binary work?",
+    a: "Encode writes each UTF-8 byte of the text as 8 bits, so `Hi` becomes `01001000 01101001`. Decode ignores spaces and line breaks. The bit count must be a multiple of 8.",
+  },
+  {
+    q: "How does NATO spell text?",
+    a: "Each letter and digit becomes its ICAO code word, such as `Alfa`, `Juliett`, `X-ray`, and `Nine`. A space becomes `(space)`. Other characters stay as they are, in quotes, such as `\"-\"`.",
+  },
+  {
+    q: "What can NATO decode read?",
+    a: "Decode ignores case and accepts `Alpha`, `Juliet`, `Xray`, `Niner`, `Tree`, `Fower`, and `Fife`. Spaces, commas, and line breaks split the words. A quoted character such as `\",\"` stands for itself. Letters come back in uppercase, so letter case is lost.",
+  },
+  {
+    q: "How does NATO handle line breaks?",
+    a: "Encode writes `(newline)` and starts a new output line. Decode turns `(newline)` into a line break. A plain line break in the code words only splits words.",
+  },
+  {
     q: "What does Punycode do?",
     a: "It converts internationalized domain names to the ASCII form that DNS uses. Each label converts on its own, so `münchen.de` becomes `xn--mnchen-3ya.de`. Encode lowercases and NFC normalizes each label first. Decode shows an error for an invalid `xn--` label.",
   },
@@ -45,10 +65,12 @@ const FAQ_ITEMS: ToolFaqItem[] = [
 ];
 
 const MODE_LABELS: Record<Mode, string> = {
-  html: "HTML entities",
+  html: "HTML",
   backslash: "Backslash",
   unicode: "Unicode",
   hex: "Hex",
+  binary: "Binary",
+  nato: "NATO",
   punycode: "Punycode",
 };
 
@@ -57,6 +79,8 @@ const PLACEHOLDERS: Record<Mode, Record<Direction, string>> = {
   backslash: { encode: 'Enter text to escape (e.g., He said "hi"\\n)', decode: "Enter an escaped string (e.g., line 1\\nline 2\\t\\u00e9)" },
   unicode: { encode: "Enter text to escape (e.g., café 😀)", decode: "Enter Unicode escapes (e.g., caf\\u00e9 \\u{1F600})" },
   hex: { encode: "Enter text to convert to hex (e.g., Hello)", decode: "Enter hex bytes (e.g., 48 65 6c 6c 6f)" },
+  binary: { encode: "Enter text to convert to binary (e.g., Hi)", decode: "Enter binary bytes (e.g., 01001000 01101001)" },
+  nato: { encode: "Enter text to spell (e.g., Hi 7)", decode: "Enter code words (e.g., Hotel India (space) Seven)" },
   punycode: {
     encode: "Enter a domain, URL, or email address, one per line (e.g., münchen.de)",
     decode: "Enter a Punycode domain, URL, or email address, one per line (e.g., xn--mnchen-3ya.de)",
@@ -72,6 +96,7 @@ export function EscapeTools() {
   const [unicodeAll, setUnicodeAll] = useState(false);
   const [hexSpaced, setHexSpaced] = useState(true);
   const [hexUpper, setHexUpper] = useState(false);
+  const [binarySpaced, setBinarySpaced] = useState(true);
   const text = useDebouncedValue(input);
 
   const result = useMemo<EscapeResult>(() => {
@@ -86,17 +111,24 @@ export function EscapeTools() {
         return encode ? { ok: true, value: encodeUnicode(text, { braces: unicodeBraces, all: unicodeAll }) } : decodeUnicode(text);
       case "hex":
         return encode ? { ok: true, value: encodeHex(text, { spaced: hexSpaced, uppercase: hexUpper }) } : decodeHex(text);
+      case "binary":
+        return encode ? { ok: true, value: encodeBinary(text, { spaced: binarySpaced }) } : decodeBinary(text);
+      case "nato":
+        return encode ? { ok: true, value: encodeNato(text) } : decodeNato(text);
       case "punycode":
         return convertIdn(text, encode ? "toAscii" : "toUnicode");
     }
-  }, [text, mode, direction, htmlNonAscii, unicodeBraces, unicodeAll, hexSpaced, hexUpper]);
+  }, [text, mode, direction, htmlNonAscii, unicodeBraces, unicodeAll, hexSpaced, hexUpper, binarySpaced]);
 
   const output = "value" in result ? result.value : "";
   const error = "error" in result ? result.error : "";
   const encoding = direction === "encode";
   const punycode = mode === "punycode";
-  const outputTitle = punycode ? (encoding ? "ASCII" : "Unicode") : encoding ? "Escaped" : "Unescaped";
-  const inputTitle = punycode ? (encoding ? "Domain" : "Punycode domain") : encoding ? "Text" : mode === "hex" ? "Hex" : "Escaped text";
+  // Binary and NATO name the code form, because "escaped" does not fit them
+  const codeTitle = mode === "binary" ? "Binary" : mode === "nato" ? "Code words" : "";
+  const outputTitle = codeTitle ? (encoding ? codeTitle : "Text") : punycode ? (encoding ? "ASCII" : "Unicode") : encoding ? "Escaped" : "Unescaped";
+  const inputTitle = codeTitle ? (encoding ? "Text" : codeTitle) : punycode ? (encoding ? "Domain" : "Punycode domain") : encoding ? "Text" : mode === "hex" ? "Hex" : "Escaped text";
+  const outputNoun = codeTitle ? outputTitle : `${outputTitle} text`;
 
   // Move the result into the input and reverse the direction
   const swap = () => {
@@ -114,6 +146,7 @@ export function EscapeTools() {
   return (
     <ToolWorkspace
       id="escape-tools"
+      wrapToolbar
       toolbar={
         <>
           <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)}>
@@ -129,7 +162,7 @@ export function EscapeTools() {
               <TabsTrigger value="decode">Decode</TabsTrigger>
             </TabsList>
           </Tabs>
-          {encoding && mode === "html" && option("escape-html-non-ascii", "Non-ASCII as entities", htmlNonAscii, setHtmlNonAscii)}
+          {encoding && mode === "html" && option("escape-html-non-ascii", "Escape non-ASCII", htmlNonAscii, setHtmlNonAscii)}
           {encoding && mode === "unicode" && (
             <>
               {option("escape-unicode-braces", "Use \\u{…}", unicodeBraces, setUnicodeBraces)}
@@ -142,6 +175,7 @@ export function EscapeTools() {
               {option("escape-hex-upper", "Uppercase", hexUpper, setHexUpper)}
             </>
           )}
+          {encoding && mode === "binary" && option("escape-binary-spaced", "Space between bytes", binarySpaced, setBinarySpaced)}
           <button type="button" className="toolbar-text-button" onClick={swap} disabled={!output}>
             Swap
           </button>
@@ -163,9 +197,9 @@ export function EscapeTools() {
           title={outputTitle}
           htmlFor={output ? "escape-output" : undefined}
           scroll={false}
-          actions={<CopyButton value={output} label="Copy" ariaLabel={`Copy ${outputTitle.toLowerCase()} text`} />}
+          actions={<CopyButton value={output} label="Copy" ariaLabel={`Copy ${outputNoun.toLowerCase()}`} />}
         >
-          {output ? <CodeTextarea id="escape-output" value={output} readOnly /> : <PaneEmpty title={`${outputTitle} text appears here`} />}
+          {output ? <CodeTextarea id="escape-output" value={output} readOnly /> : <PaneEmpty title={`${outputNoun} appears here`} />}
         </EditorPane>
       }
       status={
