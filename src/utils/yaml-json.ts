@@ -3,24 +3,27 @@ import { ConversionError, errorAt, setOwn } from "./conversion-error";
 import { envKey, formatEnv, parseEnv, type EnvNesting } from "./env-file";
 import { expandKeys, formatProperties, parseProperties, propertiesKey } from "./properties-file";
 import { isToonHeaderLine } from "./toon-detect";
+import { looksLikeXml, valueToXml, xmlToValue } from "./config-xml";
 
 export { ConversionError };
 export type { EnvNesting };
 
 export type YamlIndent = 2 | 4;
-export type ConfigFormat = "json" | "yaml" | "toml" | "env" | "properties" | "toon";
+export type ConfigFormat = "json" | "yaml" | "toml" | "env" | "properties" | "toon" | "xml";
 export type ToonDelimiter = "," | "\t" | "|";
 
-export const CONFIG_FORMATS: readonly ConfigFormat[] = ["json", "yaml", "toml", "env", "properties", "toon"];
-export const FORMAT_NAMES: Record<ConfigFormat, string> = { json: "JSON", yaml: "YAML", toml: "TOML", env: ".env", properties: ".properties", toon: "TOON" };
+export const CONFIG_FORMATS: readonly ConfigFormat[] = ["json", "yaml", "toml", "env", "properties", "toon", "xml"];
+export const FORMAT_NAMES: Record<ConfigFormat, string> = { json: "JSON", yaml: "YAML", toml: "TOML", env: ".env", properties: ".properties", toon: "TOON", xml: "XML" };
 
 export interface ConvertOptions {
-  /** Indent for JSON, YAML, and TOON output. */
+  /** Indent for JSON, YAML, TOON, and XML output. */
   indent: YamlIndent;
   /** How nested keys join in .env output. */
   envNesting: EnvNesting;
   /** Delimiter for TOON table rows and inline arrays. The default is a comma. */
   toonDelimiter?: ToonDelimiter;
+  /** Read XML text that looks like a number or a boolean as that type. Off by default, because XML has no types. */
+  xmlTypes?: boolean;
 }
 
 export interface ConversionResult {
@@ -29,6 +32,8 @@ export interface ConversionResult {
   documents: number;
   /** The data that was written, for the token comparison. */
   data?: unknown;
+  /** Short notes about data the conversion changed or dropped, for example an added XML root. */
+  notes?: string[];
 }
 
 export type TomlModule = typeof import("smol-toml");
@@ -140,7 +145,7 @@ interface Parsers {
   toon?: ToonModule;
 }
 
-const parseSource = (input: string, from: ConfigFormat, to: ConfigFormat, { toml, toon }: Parsers): unknown[] => {
+const parseSource = (input: string, from: ConfigFormat, to: ConfigFormat, { toml, toon }: Parsers, options: ConvertOptions, notes: string[]): unknown[] => {
   switch (from) {
     case "yaml":
       return parseYaml(input);
@@ -156,6 +161,11 @@ const parseSource = (input: string, from: ConfigFormat, to: ConfigFormat, { toml
       return [expandKeys(parseProperties(input))];
     case "toon":
       return [parseToon(input, requireToon(toon))];
+    case "xml": {
+      const read = xmlToValue(input, options.xmlTypes);
+      notes.push(...read.notes);
+      return [read.value];
+    }
   }
 };
 
@@ -224,7 +234,13 @@ const writeToon = (value: unknown, options: ConvertOptions, toon: ToonModule) =>
 /** The value that JSON and TOON write. Several YAML documents become one array. */
 const dataOf = (values: unknown[]) => (values.length === 1 ? values[0] : values) ?? null;
 
-const writeTarget = (values: unknown[], to: ConfigFormat, options: ConvertOptions, { toml, toon }: Parsers) => {
+const writeXml = (value: unknown, indent: number, notes: string[]) => {
+  const written = valueToXml(value, indent);
+  notes.push(...written.notes);
+  return written.value;
+};
+
+const writeTarget = (values: unknown[], to: ConfigFormat, options: ConvertOptions, { toml, toon }: Parsers, notes: string[]) => {
   switch (to) {
     case "json":
       return JSON.stringify(dataOf(values), null, options.indent);
@@ -238,11 +254,13 @@ const writeTarget = (values: unknown[], to: ConfigFormat, options: ConvertOption
       return formatProperties(flatten(singleObject(values, to)).map(([path, text]) => [propertiesKey(path), text] as const));
     case "toon":
       return writeToon(dataOf(values), options, requireToon(toon));
+    case "xml":
+      return writeXml(dataOf(values), options.indent, notes);
   }
 };
 
 /**
- * Converts between JSON, YAML, TOML, .env, .properties, and TOON. Pass the module from loadToml
+ * Converts between JSON, YAML, TOML, .env, .properties, TOON, and XML. Pass the module from loadToml
  * when either side is TOML, and the module from loadToon when either side is TOON. Several YAML
  * documents become an array in JSON and TOON, or stay separate in YAML.
  * Throws a ConversionError with a short message, and a line and column when the parser gives one.
@@ -258,9 +276,11 @@ export function convertConfig(
   if (!input.trim()) return { output: "", documents: 0 };
   if (needsToml(from, to)) requireToml(toml);
   if (needsToon(from, to)) requireToon(toon);
-  const values = parseSource(input, from, to, { toml, toon });
+  const notes: string[] = [];
+  const values = parseSource(input, from, to, { toml, toon }, options, notes);
   if (values.length === 0) return { output: to === "yaml" ? "null\n" : "null", documents: 0, data: null };
-  return { output: writeTarget(values, to, options, { toml, toon }), documents: values.length, data: dataOf(values) };
+  const output = writeTarget(values, to, options, { toml, toon }, notes);
+  return { output, documents: values.length, data: dataOf(values), ...(notes.length ? { notes } : {}) };
 }
 
 export interface TokenComparison {
@@ -310,6 +330,7 @@ const PROPERTIES_PAIR = /^[A-Za-z0-9_-]+(\[\d+\])*(\.[A-Za-z0-9_-]+(\[\d+\])*)+\
 export function detectConfigFormat(text: string): ConfigFormat | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
+  if (trimmed.startsWith("<")) return looksLikeXml(trimmed) ? "xml" : null;
   if (/^[[{]/.test(trimmed)) {
     try {
       const value = JSON.parse(trimmed);

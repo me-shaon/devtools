@@ -106,4 +106,36 @@ describe("YamlJson", () => {
     pick("Source format", "json");
     expect(screen.getByLabelText("Target format")).toHaveValue("yaml");
   });
+  it("converts XML to JSON and detects types when asked", async () => {
+    render(<YamlJson />);
+    pick("Source format", "xml");
+    expect(screen.getByLabelText("Target format")).toHaveValue("json");
+    fireEvent.change(screen.getByLabelText("XML input"), { target: { value: "<a><b>1</b></a>" } });
+    await waitFor(async () => expect(await output("JSON output")).toContain('"b": "1"'));
+    fireEvent.click(screen.getByRole("switch", { name: "Detect numbers and booleans" }));
+    await waitFor(async () => expect(await output("JSON output")).toContain('"b": 1'));
+  });
+
+  it("writes JSON as XML with a note for the added root", async () => {
+    render(<YamlJson />);
+    pick("Source format", "json");
+    pick("Target format", "xml");
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.getByLabelText("Indentation")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("JSON input"), { target: { value: '{"a":1,"b":2}' } });
+    await waitFor(async () => expect(await output("XML output")).toContain("<root>\n  <a>1</a>"));
+    expect(screen.getByText(/wraps the data in <root>/)).toBeInTheDocument();
+  });
+
+  it("detects pasted XML and shows parser errors", async () => {
+    render(<YamlJson />);
+    fireEvent.change(screen.getByLabelText("YAML input"), { target: { value: "<?xml version=\"1.0\"?><a><b>" } });
+    expect(screen.getByLabelText("Source format")).toHaveValue("yaml");
+    fireEvent.change(screen.getByLabelText("YAML input"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("YAML input"), { target: { value: '<cfg port="80"/>' } });
+    expect(screen.getByLabelText("Source format")).toHaveValue("xml");
+    fireEvent.change(screen.getByLabelText("XML input"), { target: { value: "<cfg><x></cfg>" } });
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByLabelText("JSON output")).toBeNull();
+  });
 });

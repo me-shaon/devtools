@@ -1,6 +1,7 @@
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { ToolFaqSection, type ToolFaqItem } from "@/components/tools/ToolFaq";
 import { CopyButton } from "@/components/tools/CopyButton";
 import { CodeTextarea, EditorPane, PaneEmpty, ToolWorkspace } from "@/components/tools/ToolWorkspace";
@@ -29,6 +30,7 @@ interface Result {
   error: string;
   documents: number;
   data?: unknown;
+  notes?: string[];
 }
 
 const EMPTY: Result = { output: "", error: "", documents: 0 };
@@ -40,6 +42,7 @@ const PLACEHOLDERS: Record<ConfigFormat, string> = {
   env: "# .env\nPORT=3000\nDATABASE_URL=\"postgres://localhost/app\"",
   properties: "server.port=8080\nspring.application.name=devtools",
   toon: "name: DevTools\ntools[2]{id,offline}:\n  json-viewer,true\n  yaml-json,true",
+  xml: '<app name="DevTools">\n  <tag>offline</tag>\n  <tag>desktop</tag>\n</app>',
 };
 
 const countTokens = (text: string, signal: AbortSignal) => countO200k(text, { signal }).then((result) => result.count);
@@ -53,7 +56,7 @@ const FAQ_ITEMS: ToolFaqItem[] = [
   },
   {
     q: "Which formats can I convert?",
-    a: "JSON, YAML, TOML, .env, Java .properties, and TOON, in any direction. Pick the source and target formats in the toolbar. When you paste into an empty input, the tool picks the source format for you.",
+    a: "JSON, YAML, TOML, .env, Java .properties, TOON, and XML, in any direction. Pick the source and target formats in the toolbar. When you paste into an empty input, the tool picks the source format for you.",
   },
   {
     q: "What happens with several YAML documents?",
@@ -74,6 +77,18 @@ const FAQ_ITEMS: ToolFaqItem[] = [
   {
     q: "Which TOON delimiter should I use?",
     a: "The delimiter separates the values in table rows and in inline arrays. A comma is the default. A tab often uses fewer tokens, and a value that has commas needs no quotes. Use a pipe when the values have commas and tabs. TOON input can use any of the three delimiters, because the header tells the parser which one it uses.",
+  },
+  {
+    q: "How does XML map to JSON and the other formats?",
+    a: "The root element becomes the one top-level key. Attributes become keys with an @ prefix, for example @id. An element with only text becomes a string. Text next to attributes or child elements goes in #text. Repeated elements become an array. Comments and processing instructions are dropped. The same rules apply in reverse, so @ keys become attributes again.",
+  },
+  {
+    q: "Why are XML numbers in quotes?",
+    a: "XML stores every value as text, so the tool keeps strings by default. Turn on Detect numbers and booleans to read 7 as a number and true as a boolean.",
+  },
+  {
+    q: "What if my data has no single root or has keys that XML cannot use?",
+    a: "XML needs one root element. Data with several top-level keys goes inside a <root> element, and the tool shows a note. A key such as \"first name\" or \"1st\" is not a valid XML name, so the tool shows an error. Rename the key before you convert.",
   },
   {
     q: "How are nested values written to a .env file?",
@@ -119,6 +134,7 @@ export function YamlJson() {
   const [indent, setIndent] = useState<YamlIndent>(2);
   const [envNesting, setEnvNesting] = useState<EnvNesting>("__");
   const [toonDelimiter, setToonDelimiter] = useState<ToonDelimiter>(",");
+  const [xmlTypes, setXmlTypes] = useState(false);
   const [toml, setToml] = useState<TomlModule>();
   const [toon, setToon] = useState<ToonModule>();
   const [loadError, setLoadError] = useState("");
@@ -156,12 +172,12 @@ export function YamlJson() {
   const result = useMemo<Result>(() => {
     if (!pending.input.trim() || waitingForToml || waitingForToon) return EMPTY;
     try {
-      const converted = convertConfig(pending.input, pending.from, pending.to, { indent, envNesting, toonDelimiter }, toml, toon);
+      const converted = convertConfig(pending.input, pending.from, pending.to, { indent, envNesting, toonDelimiter, xmlTypes }, toml, toon);
       return { ...converted, error: "" };
     } catch (error) {
       return { ...EMPTY, error: error instanceof Error ? error.message : "Could not convert the data." };
     }
-  }, [pending, indent, envNesting, toonDelimiter, toml, toon, waitingForToml, waitingForToon]);
+  }, [pending, indent, envNesting, toonDelimiter, xmlTypes, toml, toon, waitingForToml, waitingForToon]);
 
   // A result for the previous formats or text is stale until the debounce catches up
   const current = pending.from === from && pending.to === to && input.trim() ? result : EMPTY;
@@ -234,11 +250,18 @@ export function YamlJson() {
   return (
     <ToolWorkspace
       id="yaml-json"
+      wrapToolbar
       toolbar={
         <>
           <FormatSelect label="From" name="Source format" value={from} onChange={changeFrom} />
           <FormatSelect label="To" name="Target format" value={to} onChange={changeTo} />
-          {(to === "json" || to === "yaml" || to === "toon") && (
+          {from === "xml" && (
+            <label className="indent-control whitespace-nowrap" htmlFor="yaml-json-xml-types">
+              Detect numbers and booleans
+              <Switch id="yaml-json-xml-types" checked={xmlTypes} onCheckedChange={setXmlTypes} />
+            </label>
+          )}
+          {(to === "json" || to === "yaml" || to === "toon" || to === "xml") && (
             <label className="indent-control">
               Indent
               <select aria-label="Indentation" value={indent} onChange={(e) => setIndent(Number(e.target.value) as YamlIndent)}>
@@ -275,6 +298,8 @@ export function YamlJson() {
       notice={
         error ? (
           <div className="workspace-notice" data-tone="error" role="alert">{error}</div>
+        ) : current.notes?.length ? (
+          <div className="workspace-notice" data-tone="warning">{current.notes.join(" ")}</div>
         ) : undefined
       }
       first={
