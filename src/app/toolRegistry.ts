@@ -88,7 +88,7 @@ export const ALL_TOOLS = [
   { icon: Tags, name: "Semver Calculator", id: "semver", category: "Development Tools", keywords: ["semver", "version range", "caret", "tilde", "npm version", "cargo version", "pep 440", "composer", "satisfies", "compare versions"] },
   { icon: Hash, name: "Hash Generator", id: "hash-generator", category: "Generators", keywords: ["md5", "sha", "sha1", "sha256", "sha512", "hmac", "checksum", "keccak"] },
   { icon: Key, name: "UUID Generator", id: "uuid-generator", category: "Generators", keywords: ["uuid", "guid", "ulid", "v4", "v7"] },
-  { icon: Lock, name: "Password Generator", id: "password-generator", category: "Generators", keywords: ["password", "passphrase", "secure"] },
+  { icon: Lock, name: "Password Generator", id: "password-generator", category: "Generators", keywords: ["password", "passphrase", "secure", "password strength", "zxcvbn", "crack time", "entropy"] },
   { icon: Quote, name: "Lorem Ipsum", id: "lorem-generator", category: "Generators", keywords: ["lorem", "placeholder", "dummy text", "fake data", "name", "email", "url"] },
   { icon: Barcode, name: "QR Generator", id: "qr-generator", category: "Generators", keywords: ["qr", "qrcode", "barcode", "wifi", "vcard"] },
   { icon: KeyRound, name: "Bcrypt Generator", id: "bcrypt-generator", category: "Generators", keywords: ["bcrypt", "hash", "password"] },
