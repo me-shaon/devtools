@@ -97,4 +97,35 @@ describe("IpCidrCalculator", () => {
     await waitFor(() => expect(blocks()).toEqual(["10.0.0.0/23"]));
     expect(screen.getByText(/^Line 3:/)).toBeInTheDocument();
   });
+
+  it("reads an integer form and names the form in a notice", async () => {
+    render(<IpCidrCalculator />);
+    enter("3232235777");
+    await waitFor(() => expect(value("Network address")).toBe("192.168.1.1"));
+    const notice = screen.getByText("Read 3232235777 as the integer form of 192.168.1.1.");
+    expect(notice).toHaveAttribute("role", "status");
+    expect(screen.getByLabelText("Address or CIDR block")).toHaveValue("3232235777");
+    expect(screen.getByLabelText("Address or CIDR block")).toHaveAttribute("aria-invalid", "false");
+    expect(value("Octal")).toBe("0300.0250.01.01");
+  });
+
+  it("reads a hex form", async () => {
+    render(<IpCidrCalculator />);
+    enter("0xC0A80101");
+    await waitFor(() => expect(screen.getByText("Read 0xC0A80101 as the hex form of 192.168.1.1.")).toBeInTheDocument());
+  });
+
+  it("shows no form notice for a normal block", async () => {
+    render(<IpCidrCalculator />);
+    enter("192.168.1.0/24");
+    await waitFor(() => expect(value("Octal")).toBe("0300.0250.01.0"));
+    expect(screen.queryByText(/ form of /)).toBeNull();
+  });
+
+  it("keeps the error for incomplete dotted input", async () => {
+    render(<IpCidrCalculator />);
+    enter("192.168.1");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent('"192.168.1" has 3'));
+    expect(screen.queryByText(/ form of /)).toBeNull();
+  });
 });

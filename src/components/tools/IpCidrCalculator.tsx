@@ -32,6 +32,7 @@ import {
   type CidrInfo,
   type ContainsResult,
 } from "@/utils/ip-cidr";
+import { readLooseIPv4, toOctalDotted } from "@/utils/ip-forms";
 
 const EXAMPLES = [
   { label: "Private /24", value: "192.168.1.10/24" },
@@ -47,6 +48,14 @@ const FAQ_ITEMS: ToolFaqItem[] = [
   {
     q: "Which input forms can I use?",
     a: "Type an address, such as 10.1.2.3 or 2001:db8::1. Add a prefix length with a slash, such as 10.0.0.0/8. For IPv4, you can also add a dotted netmask after a space or a slash, such as 192.168.1.10 255.255.255.0. A bare address is a /32 or a /128.",
+  },
+  {
+    q: "Can I enter an IPv4 address as a number?",
+    a: "Yes. The tool reads the forms that inet_aton accepts. 3232235777, 0xC0A80101, 0300.0250.01.01, and 192.168.257 all mean 192.168.1.1. A part that starts with 0 is octal, and 0x starts a hex part. A note under the field names the form. These forms work only without a prefix or a netmask.",
+  },
+  {
+    q: "Why does 192.168.1 show an error and not 192.168.0.1?",
+    a: "inet_aton reads 192.168.1 as 192.168.0.1, but you usually type it on the way to a full address. So the tool reads a short form only when its last part is above 255, such as 192.168.257. A single decimal number must also be above 255. A hex number always works.",
   },
   {
     q: "Why are two addresses not usable in most IPv4 blocks?",
@@ -117,7 +126,11 @@ export function IpCidrCalculator() {
   const containsText = useDebouncedValue(containsInput);
   const listText = useDebouncedValue(listInput);
 
-  const result = useMemo(() => calculateCidr(inputText), [inputText]);
+  const { result, loose } = useMemo(() => {
+    const strict = calculateCidr(inputText);
+    const read = strict.ok ? null : readLooseIPv4(inputText);
+    return read ? { result: calculateCidr(formatIPv4(read.value)), loose: read } : { result: strict, loose: null };
+  }, [inputText]);
   const info = result.ok ? result.value : null;
 
   const contains = useMemo(() => (info && containsText.trim() ? checkContains(info, containsText) : null), [info, containsText]);
@@ -181,6 +194,11 @@ export function IpCidrCalculator() {
                 {result.error}
               </div>
             )}
+            {info && loose && (
+              <p className="text-xs text-muted-foreground" role="status">
+                Read {inputText.trim()} as the {loose.form} form of {formatIPv4(loose.value)}.
+              </p>
+            )}
             {info?.hostBitsSet && (
               <p className="text-xs text-muted-foreground" role="status">
                 {formatAddress(info.address, info.version)} is a host in the block {formatCidr(info.network, info.prefix, info.version)}.
@@ -235,6 +253,7 @@ export function IpCidrCalculator() {
               )}
               <ValueRow label="Decimal" value={info.address.toString()} />
               <ValueRow label="Hex" value={toHex(info.address, info.version)} />
+              {info.version === 4 && <ValueRow label="Octal" value={toOctalDotted(info.address)} />}
               {info.version === 4 && (
                 <>
                   <ValueRow label="IPv4-mapped IPv6" value={ipv4MappedForms(info.address).dotted} />

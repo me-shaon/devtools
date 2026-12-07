@@ -88,6 +88,8 @@ describe("detectPastedContent", () => {
     expect(first("d41d8cd98f00b204e9800998ecf8427e")).toBeUndefined();
     expect(first("42")).toBeUndefined();
     expect(first("9999999999999")).toBeUndefined();
+    expect(first("3232235777")).not.toBe("ip-cidr");
+    expect(first("0xC0A80101")).not.toBe("ip-cidr");
     expect(first("abcdefghijklmnopqrst")).toBeUndefined();
   });
 
