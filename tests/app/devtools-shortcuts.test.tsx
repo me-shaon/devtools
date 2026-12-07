@@ -116,6 +116,24 @@ describe("DevToolsApp shortcuts", () => {
     expect(screen.queryByRole("dialog", { name: "Command Palette" })).not.toBeInTheDocument();
   });
 
+  it("opens the command palette from the Keycode Info capture box", async () => {
+    setupMatchMedia();
+
+    render(<DevToolsApp />);
+
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const input = await screen.findByPlaceholderText("Search tools...");
+    fireEvent.change(input, { target: { value: "keycode info" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    const box = await screen.findByRole("application", { name: "Key capture area. Press a key." });
+    box.focus();
+    expect(screen.queryByRole("dialog", { name: "Command Palette" })).not.toBeInTheDocument();
+    fireEvent.keyDown(box, { key: "k", code: "KeyK", ctrlKey: true });
+
+    expect(await screen.findByRole("dialog", { name: "Command Palette" })).toBeInTheDocument();
+  });
+
   it("persists customized shortcuts across remounts", async () => {
     setupMatchMedia();
 

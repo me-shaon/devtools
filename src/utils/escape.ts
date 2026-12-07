@@ -1,6 +1,7 @@
 /**
  * Escape Tools utilities: HTML entities, backslash string escapes, Unicode
- * escapes, and hex bytes. Every function is pure and needs no DOM.
+ * escapes, hex bytes, binary bytes, and NATO code words. Every function is
+ * pure and needs no DOM.
  */
 
 export type EscapeResult = { ok: true; value: string } | { ok: false; error: string };
@@ -230,6 +231,121 @@ export function decodeHex(text: string): EscapeResult {
   } catch {
     return fail("The bytes are not valid UTF-8 text.");
   }
+}
+
+/* ---------------------------------------------------------------- Binary */
+
+export interface BinaryEncodeOptions {
+  /** Put a space between bytes. */
+  spaced?: boolean;
+}
+
+/** Write the UTF-8 bytes of the text as 8 bits each. */
+export function encodeBinary(text: string, options: BinaryEncodeOptions = {}): string {
+  const bytes = new TextEncoder().encode(text);
+  const parts = new Array<string>(bytes.length);
+  for (let i = 0; i < bytes.length; i++) parts[i] = bytes[i].toString(2).padStart(8, "0");
+  return parts.join(options.spaced ? " " : "");
+}
+
+/** Read bits as UTF-8 text. Whitespace is ignored. */
+export function decodeBinary(text: string): EscapeResult {
+  const bits = text.replace(/\s/g, "");
+  const bad = bits.search(/[^01]/);
+  if (bad !== -1) return fail(`Invalid binary character "${String.fromCodePoint(bits.codePointAt(bad)!)}". Use only 0 and 1.`);
+  if (bits.length % 8 !== 0) return fail(`Binary input has ${bits.length} bits. Each byte needs 8 bits, so the count must be a multiple of 8.`);
+  const bytes = new Uint8Array(bits.length / 8);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(bits.slice(i * 8, i * 8 + 8), 2);
+  try {
+    return ok(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes));
+  } catch {
+    return fail("The bytes are not valid UTF-8 text.");
+  }
+}
+
+/* ------------------------------------------------------------------ NATO */
+
+// ICAO spelling. Index 0-25 are A-Z.
+const NATO_LETTERS = [
+  "Alfa", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliett", "Kilo", "Lima", "Mike",
+  "November", "Oscar", "Papa", "Quebec", "Romeo", "Sierra", "Tango", "Uniform", "Victor", "Whiskey", "X-ray", "Yankee", "Zulu",
+];
+const NATO_DIGITS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+const NATO_SPACE = "(space)";
+const NATO_NEWLINE = "(newline)";
+
+let natoWords: Map<string, string> | undefined;
+
+/** Lowercase code word to character, with the common alternate spellings. */
+function natoLookup(): Map<string, string> {
+  if (natoWords) return natoWords;
+  const map = new Map<string, string>();
+  NATO_LETTERS.forEach((word, i) => map.set(word.toLowerCase(), String.fromCharCode(65 + i)));
+  NATO_DIGITS.forEach((word, i) => map.set(word.toLowerCase(), String(i)));
+  const extra: [string, string][] = [
+    ["alpha", "A"], ["juliet", "J"], ["xray", "X"], ["whisky", "W"],
+    ["niner", "9"], ["tree", "3"], ["fower", "4"], ["fife", "5"],
+    [NATO_SPACE, " "], [NATO_NEWLINE, "\n"],
+  ];
+  for (const [word, char] of extra) map.set(word, char);
+  natoWords = map;
+  return map;
+}
+
+/**
+ * Spell text with the NATO phonetic alphabet. Letters and digits use the ICAO
+ * code words, a space is `(space)`, and a line break is `(newline)` followed by
+ * a real line break. Other characters stay as they are, in double quotes.
+ */
+export function encodeNato(text: string): string {
+  let out = "";
+  let sep = "";
+  for (const char of text.replace(/\r\n?/g, "\n")) {
+    let word: string;
+    const upper = char.toUpperCase();
+    if (upper.length === 1 && upper >= "A" && upper <= "Z") word = NATO_LETTERS[upper.charCodeAt(0) - 65];
+    else if (char >= "0" && char <= "9") word = NATO_DIGITS[Number(char)];
+    else if (char === " ") word = NATO_SPACE;
+    else if (char === "\n") word = NATO_NEWLINE;
+    else word = `"${char}"`;
+    out += sep + word;
+    sep = char === "\n" ? "\n" : " ";
+  }
+  return out;
+}
+
+/**
+ * Read NATO code words back as text. Case does not matter. Words can be split
+ * by spaces, commas, or line breaks. A quoted character such as `"-"` stands
+ * for itself. Letters come back in uppercase.
+ */
+export function decodeNato(text: string): EscapeResult {
+  const words = natoLookup();
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i];
+    if (c === "," || /\s/.test(c)) {
+      i++;
+      continue;
+    }
+    if (c === '"') {
+      const cp = text.codePointAt(i + 1);
+      const char = cp === undefined ? "" : String.fromCodePoint(cp);
+      if (!char || text[i + 1 + char.length] !== '"') return fail('Each quote must hold one character and end with a closing quote, like "-".');
+      out += char;
+      i += char.length + 2;
+      continue;
+    }
+    let end = i;
+    while (end < text.length && text[end] !== "," && !/\s/.test(text[end])) end++;
+    const word = text.slice(i, end);
+    const char = words.get(word.toLowerCase());
+    if (char === undefined) return fail(`Unknown code word "${word}".`);
+    out += char;
+    i = end;
+  }
+  return ok(out);
 }
 
 /* -------------------------------------------------------------- Punycode */

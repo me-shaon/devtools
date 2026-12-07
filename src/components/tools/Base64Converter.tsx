@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Download, FileUp } from "lucide-react";
+import { Download, Eye, EyeOff, FileUp } from "lucide-react";
 import { toast } from "sonner";
 import { ToolFaqSection, type ToolFaqItem } from "@/components/tools/ToolFaq";
 import { CopyButton } from "@/components/tools/CopyButton";
@@ -14,16 +14,21 @@ import { formatBytes } from "@/utils/hash";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { base32ToBytes, bytesToBase32 } from "@/utils/base32";
 import {
+  isBasicAuthHeader,
   base64ToBytes,
+  buildBasicAuth,
   bytesToBase64,
   bytesToDataUri,
   extensionForMime,
+  parseBasicAuth,
   parseDataUri,
   sniffMimeType,
+  type BasicAuth,
+  type BasicAuthCredentials,
 } from "@/utils/base64";
 
 type Mode = "encode" | "decode";
-type Format = "base64" | "base32";
+type Format = "base64" | "base32" | "basic-auth";
 
 interface EncodedFile {
   name: string;
@@ -40,6 +45,8 @@ interface Decoded {
   binary: boolean;
   error: string;
 }
+
+type Outcome<T> = { value: T; error: "" } | { value: null; error: string };
 
 // Larger binary data is too long to read as hex. Save it as a file instead.
 const MAX_HEX_BYTES = 64 * 1024;
@@ -83,6 +90,14 @@ const FAQ_ITEMS: ToolFaqItem[] = [
     a: "It switches to base32hex from RFC 4648, which uses 0-9 and A-V and keeps the sort order of the data. The two alphabets share characters, so set it the same way to decode.",
   },
   {
+    q: "What does Basic auth do?",
+    a: "It builds an Authorization header for HTTP Basic authentication (RFC 7617). The header holds the user name and password in Base64, joined by a colon. Text is UTF-8.",
+  },
+  {
+    q: "Is a Basic auth header safe to share?",
+    a: "No. Anyone can decode it and read the password. Send it only over HTTPS. The tool keeps the password in memory and does not save it.",
+  },
+  {
     q: "Is my file uploaded?",
     a: "No. Files are read and converted on your device.",
   },
@@ -99,12 +114,17 @@ export function Base64Converter() {
   const [encodedFile, setEncodedFile] = useState<EncodedFile | null>(null);
   const [base64ToDecode, setBase64ToDecode] = useState("");
   const [saveName, setSaveName] = useState("");
+  // Basic auth credentials stay in component state only. They are never stored.
+  const [authUser, setAuthUser] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const pendingText = useDebouncedValue(textToEncode);
   const pendingBase64 = useDebouncedValue(base64ToDecode);
 
   const base32 = format === "base32";
+  const basicAuth = format === "basic-auth";
   const formatName = base32 ? "Base32" : "Base64";
   const variant = hexAlphabet ? "base32hex" : "base32";
 
@@ -117,8 +137,27 @@ export function Base64Converter() {
         ? bytesToDataUri(encodedFile.bytes, encodedFile.mimeType)
         : encode(encodedFile.bytes);
     }
-    return pendingText ? encode(new TextEncoder().encode(pendingText)) : "";
-  }, [encodedFile, asDataUri, format, urlSafe, variant, padding, pendingText]);
+    return pendingText && !basicAuth ? encode(new TextEncoder().encode(pendingText)) : "";
+  }, [encodedFile, asDataUri, format, urlSafe, variant, padding, pendingText, basicAuth]);
+
+  const authEncoded = useMemo<Outcome<BasicAuth> | null>(() => {
+    if (!basicAuth || (!authUser && !authPassword)) return null;
+    try {
+      return { value: buildBasicAuth(authUser, authPassword), error: "" };
+    } catch (err) {
+      return { value: null, error: (err as Error).message };
+    }
+  }, [basicAuth, authUser, authPassword]);
+
+  const authDecoded = useMemo<Outcome<BasicAuthCredentials> | null>(() => {
+    // A header is short, so it parses on each keystroke without the debounce.
+    if (!basicAuth || !base64ToDecode.trim()) return null;
+    try {
+      return { value: parseBasicAuth(base64ToDecode), error: "" };
+    } catch (err) {
+      return { value: null, error: (err as Error).message };
+    }
+  }, [basicAuth, base64ToDecode]);
 
   // Base64 input may be a data URI, which also gives the MIME type.
   const decodeInput = (input: string): { bytes: Uint8Array; mimeType: string | null } => {
@@ -133,7 +172,7 @@ export function Base64Converter() {
   }, [encodedFile]);
 
   const decoded = useMemo<Decoded | null>(() => {
-    if (!pendingBase64.trim()) return null;
+    if (basicAuth || !pendingBase64.trim()) return null;
     try {
       const { bytes } = decodeInput(pendingBase64);
       try {
@@ -147,7 +186,7 @@ export function Base64Converter() {
     }
     // decodeInput depends only on the format and the alphabet.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingBase64, base32, variant]);
+  }, [pendingBase64, base32, variant, basicAuth]);
 
   const handleEncodeFile = async (file: File | undefined) => {
     if (!file) return;
@@ -180,6 +219,17 @@ export function Base64Converter() {
 
   // Move the result into the other direction's input
   const swap = () => {
+    if (basicAuth) {
+      if (mode === "encode") {
+        setBase64ToDecode(authEncoded?.value?.header ?? "");
+        setMode("decode");
+      } else {
+        setAuthUser(authDecoded?.value?.user ?? "");
+        setAuthPassword(authDecoded?.value?.password ?? "");
+        setMode("encode");
+      }
+      return;
+    }
     if (mode === "encode") {
       setBase64ToDecode(encodedOutput);
       setMode("decode");
@@ -192,12 +242,29 @@ export function Base64Converter() {
 
   const encoding = mode === "encode";
   const decodedText = decoded?.text ?? "";
-  const canSwap = encoding ? Boolean(encodedOutput) : Boolean(decodedText);
+  const canSwap = basicAuth
+    ? Boolean(encoding ? authEncoded?.value : authDecoded?.value)
+    : encoding ? Boolean(encodedOutput) : Boolean(decodedText);
+  const authOutcome = encoding ? authEncoded : authDecoded;
+  // Pasted or typed header text in the encoder: offer to decode it instead.
+  const headerInEncoder = encoding && !basicAuth && !encodedFile && isBasicAuthHeader(textToEncode.trim());
+  const decodeHeader = () => {
+    setBase64ToDecode(textToEncode.trim());
+    setFormat("basic-auth");
+    setMode("decode");
+  };
+  const errorText = basicAuth ? authOutcome?.error : encoding ? "" : decoded?.error;
 
   const encodeStatus = () => {
     if (!encodedOutput) return <span>Ready</span>;
     const inBytes = encodedFile ? encodedFile.size : new TextEncoder().encode(pendingText).length;
     return <span>{formatBytes(inBytes)} in · {formatBytes(encodedOutput.length)} out</span>;
+  };
+
+  const authStatus = () => {
+    if (!authOutcome) return <span>Ready</span>;
+    if (authOutcome.error) return <span className="text-destructive">Invalid input</span>;
+    return <span>RFC 7617</span>;
   };
 
   const decodeStatus = () => {
@@ -225,9 +292,10 @@ export function Base64Converter() {
             <TabsList aria-label="Encoding">
               <TabsTrigger value="base64">Base64</TabsTrigger>
               <TabsTrigger value="base32">Base32</TabsTrigger>
+              <TabsTrigger value="basic-auth">Basic auth</TabsTrigger>
             </TabsList>
           </Tabs>
-          {encoding && !base32 && (
+          {encoding && format === "base64" && (
             <label className="option-switch indent-control" htmlFor="b64-urlsafe">
               URL-safe
               <Switch id="b64-urlsafe" checked={urlSafe} onCheckedChange={setUrlSafe} disabled={Boolean(encodedFile) && asDataUri} />
@@ -245,7 +313,7 @@ export function Base64Converter() {
               <Switch id="b64-padding" checked={padding} onCheckedChange={setPadding} />
             </label>
           )}
-          {encoding && !base32 && encodedFile && (
+          {encoding && format === "base64" && encodedFile && (
             <label className="option-switch" htmlFor="b64-datauri">
               Data URI
               <Switch id="b64-datauri" checked={asDataUri} onCheckedChange={setAsDataUri} />
@@ -257,7 +325,7 @@ export function Base64Converter() {
         </>
       }
       secondaryToolbar={
-        encoding ? undefined : (
+        encoding || basicAuth ? undefined : (
           <>
             <Label htmlFor="b64-save-name" className="text-xs">File name</Label>
             <Input
@@ -277,12 +345,63 @@ export function Base64Converter() {
         )
       }
       notice={
-        !encoding && decoded?.error ? (
-          <div className="workspace-notice" data-tone="error" role="alert">{decoded.error}</div>
+        errorText ? (
+          <div className="workspace-notice" data-tone="error" role="alert">{errorText}</div>
+        ) : headerInEncoder ? (
+          <div className="workspace-notice" role="status">
+            This looks like a Basic auth header.{" "}
+            <button type="button" className="toolbar-text-button" onClick={decodeHeader}>
+              Decode it
+            </button>
+          </div>
         ) : undefined
       }
       first={
-        encoding ? (
+        basicAuth && encoding ? (
+          <EditorPane
+            title="Credentials"
+            actions={authUser || authPassword ? (
+              <button type="button" className="toolbar-text-button" onClick={() => { setAuthUser(""); setAuthPassword(""); }}>
+                Clear
+              </button>
+            ) : undefined}
+          >
+            <div className="space-y-4 p-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="b64-auth-user">User name</Label>
+                <Input
+                  id="b64-auth-user"
+                  value={authUser}
+                  onChange={(e) => setAuthUser(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="b64-auth-password">Password</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="b64-auth-password"
+                    type={showPassword ? "text" : "password"}
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <button
+                    type="button"
+                    className="toolbar-text-button"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword((shown) => !shown)}
+                  >
+                    {showPassword ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </EditorPane>
+        ) : encoding ? (
           <EditorPane
             title={encodedFile ? "File" : "Text"}
             htmlFor={encodedFile ? undefined : "b64-encode-input"}
@@ -342,19 +461,43 @@ export function Base64Converter() {
             )}
           </EditorPane>
         ) : (
-          <EditorPane title={formatName} htmlFor="b64-decode-input" scroll={false}
+          <EditorPane title={basicAuth ? "Header" : formatName} htmlFor="b64-decode-input" scroll={false}
             actions={base64ToDecode ? <button type="button" className="toolbar-text-button" onClick={() => setBase64ToDecode("")}>Clear</button> : undefined}>
             <CodeTextarea
               id="b64-decode-input"
               value={base64ToDecode}
               onChange={(e) => setBase64ToDecode(e.target.value)}
-              placeholder={base32 ? "Enter Base32 string to decode..." : "Enter Base64 string or data URI to decode..."}
+              placeholder={
+                basicAuth
+                  ? "Paste an Authorization header or token..."
+                  : base32 ? "Enter Base32 string to decode..." : "Enter Base64 string or data URI to decode..."
+              }
             />
           </EditorPane>
         )
       }
       second={
-        encoding ? (
+        basicAuth ? (
+          <EditorPane title={encoding ? "Result" : "Credentials"}>
+            {encoding && authEncoded?.value ? (
+              <ValueList
+                rows={[
+                  ["Header", authEncoded.value.header],
+                  ["Token", authEncoded.value.token],
+                  ["curl", authEncoded.value.curl],
+                ]}
+              />
+            ) : !encoding && authDecoded?.value ? (
+              <ValueList rows={[["User name", authDecoded.value.user], ["Password", authDecoded.value.password]]} />
+            ) : authOutcome?.error ? (
+              <PaneEmpty title="Check your input" />
+            ) : encoding ? (
+              <PaneEmpty title="Header appears here" hint="Enter a user name and password." />
+            ) : (
+              <PaneEmpty title="User name and password appear here" hint="Paste a header or a token." />
+            )}
+          </EditorPane>
+        ) : encoding ? (
           <EditorPane title={formatName} htmlFor={encodedOutput ? "b64-encode-output" : undefined} scroll={false}
             actions={<CopyButton value={encodedOutput} label={`Copy ${formatName}`} />}>
             {encodedOutput ? (
@@ -378,8 +521,25 @@ export function Base64Converter() {
           </EditorPane>
         )
       }
-      status={encoding ? encodeStatus() : decodeStatus()}
+      status={basicAuth ? authStatus() : encoding ? encodeStatus() : decodeStatus()}
       help={<ToolFaqSection items={FAQ_ITEMS} />}
     />
+  );
+}
+
+/** Labeled values, each with its own copy button. */
+function ValueList({ rows }: { rows: [label: string, value: string][] }) {
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 p-4 text-sm">
+      {rows.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="pt-0.5 text-muted-foreground">{label}</dt>
+          <dd className="pt-0.5 font-mono [overflow-wrap:anywhere]">{value || <span className="font-sans text-muted-foreground">(empty)</span>}</dd>
+          <dd>
+            <CopyButton value={value} iconOnly ariaLabel={`Copy ${label === "curl" ? "curl option" : label.toLowerCase()}`} />
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }

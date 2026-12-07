@@ -25,6 +25,7 @@ describe("detectPastedContent", () => {
     expect(first("0xDEADBEEF")).toBe("number-base");
     expect(first("0b1010_1010")).toBe("number-base");
     expect(first("https://example.com/search?q=dev%20tools")).toBe("url-encoder");
+    expect(first("otpauth://totp/x?secret=JBSWY3DPEHPK3PXP")).toBe("otp-generator");
     expect(first("SGVsbG8sIERldlRvb2xzIHVzZXJzIQ==")).toBe("base64");
     expect(first("curl -X POST https://api.example.com -d 'a=1'")).toBe("curl-to-code");
     expect(first("SELECT id, name FROM users WHERE id = 1")).toBe("code-formatter");
@@ -87,7 +88,60 @@ describe("detectPastedContent", () => {
     expect(first("d41d8cd98f00b204e9800998ecf8427e")).toBeUndefined();
     expect(first("42")).toBeUndefined();
     expect(first("9999999999999")).toBeUndefined();
+    expect(first("3232235777")).not.toBe("ip-cidr");
+    expect(first("0xC0A80101")).not.toBe("ip-cidr");
     expect(first("abcdefghijklmnopqrst")).toBeUndefined();
+  });
+
+  it("sends a docker run command to Docker Run to Compose", () => {
+    expect(detectPastedContent("docker run -d -p 8080:80 nginx", ids)).toEqual([{ toolId: "docker-compose", label: "a docker run command", score: 95 }]);
+    expect(first("sudo docker container run redis")).toBe("docker-compose");
+    expect(first("podman run --rm alpine sh")).toBe("docker-compose");
+    expect(first("docker run \\\n  --name web \\\n  nginx")).toBe("docker-compose");
+    expect(first("docker run curlimages/curl curl https://example.com")).toBe("docker-compose");
+    expect(first("curl https://example.com && docker run nginx")).toBe("curl-to-code");
+    expect(first("docker ps -a")).toBeUndefined();
+  });
+
+  it("sends a user agent to the User-Agent Parser", () => {
+    const chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    expect(detectPastedContent(chrome, ids)).toEqual([{ toolId: "user-agent", label: "a user agent", score: 70 }]);
+    expect(first("curl/8.4.0")).toBe("user-agent");
+    expect(first("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")).toBe("user-agent");
+    expect(first("curl -X GET https://example.com -A 'Mozilla/5.0'")).toBe("curl-to-code");
+    expect(first('{"userAgent": "Mozilla/5.0 (X11; Linux x86_64)"}')).toBe("json-viewer");
+    expect(first("https://example.com/?ua=Mozilla/5.0")).toBe("url-encoder");
+    expect(detectPastedContent(`${chrome}\n${chrome}`, ids).map((s) => s.toolId)).not.toContain("user-agent");
+  });
+
+  it("sends a wrapped link to the URL Encoder", () => {
+    const wrapped = { toolId: "url-encoder", label: "a wrapped link", score: 82 };
+    expect(detectPastedContent("https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Fexample.com%2F&data=05%7C02&reserved=0", ids)).toEqual([wrapped]);
+    expect(detectPastedContent("https://urldefense.com/v3/__https://example.com/__;!!CQl3mcHX2A!Fz9$", ids)).toEqual([wrapped]);
+    expect(detectPastedContent("https://www.google.com/url?q=https://example.com/&sa=D", ids)).toEqual([wrapped]);
+    expect(detectPastedContent("https://example.com/path?url=https%3A%2F%2Fexample.org", ids)).toEqual([{ toolId: "url-encoder", label: "a URL", score: 80 }]);
+  });
+
+  it("sends a valid IBAN to the Checksum tool", () => {
+    expect(detectPastedContent("GB82 WEST 1234 5698 7654 32", ids)[0]).toEqual({ toolId: "checksum", label: "an IBAN", score: 85 });
+    expect(first("DE89370400440532013000")).toBe("checksum");
+    expect(first("fr1420041010050500013m02606")).toBe("checksum");
+    expect(first("GB82WEST12345698765433")).not.toBe("checksum");
+    expect(first("AB12")).toBeUndefined();
+    expect(first("79927398713")).toBeUndefined();
+    expect(first("4111111111111111")).toBeUndefined();
+  });
+
+  it("sends a Basic auth header to the Base64 tool", () => {
+    const header = { toolId: "base64", label: "a Basic auth header", score: 90 };
+    expect(detectPastedContent("Authorization: Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==", ids)[0]).toEqual(header);
+    expect(detectPastedContent("basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==", ids)[0]).toEqual(header);
+    expect(detectPastedContent("SGVsbG8sIERldlRvb2xzIHVzZXJzIQ==", ids)[0]).toEqual({ toolId: "base64", label: "Base64", score: 60 });
+    // Plain text that starts with "Basic" is not a header.
+    expect(detectPastedContent("Basic authentication", ids)[0]?.label).not.toBe("a Basic auth header");
+    expect(detectPastedContent("Basic settings", ids)[0]?.label).not.toBe("a Basic auth header");
+    expect(first("Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U")).not.toBe("base64");
+    expect(first("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U")).toBe("jwt-decoder");
   });
 
   it("only suggests tools that exist", () => {

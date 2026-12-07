@@ -61,4 +61,31 @@ describe("RandomString", () => {
     });
     expect(screen.getByText("~21 bits")).toBeInTheDocument();
   });
+
+  it("generates MAC addresses with an optional prefix", async () => {
+    render(<RandomString />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "MAC address" }), { button: 0 });
+    await waitFor(async () => {
+      const lines = await outputLines();
+      expect(lines).toHaveLength(5);
+      for (const line of lines) expect(line).toMatch(/^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/);
+    });
+    expect(screen.getByText("46 random bits")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Length")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Prefix"), { target: { value: "00:1a:2b" } });
+    await waitFor(async () => {
+      for (const line of await outputLines()) expect(line).toMatch(/^00:1a:2b(:[0-9a-f]{2}){3}$/);
+    });
+    expect(screen.getByText("24 random bits")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Unicast" })).toBeDisabled();
+  });
+
+  it("reports an invalid MAC prefix", async () => {
+    render(<RandomString />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "MAC address" }), { button: 0 });
+    fireEvent.change(screen.getByLabelText("Prefix"), { target: { value: "zz" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Use hex digits only");
+    expect(screen.queryByLabelText("Output")).not.toBeInTheDocument();
+  });
 });

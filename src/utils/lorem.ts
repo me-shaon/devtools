@@ -2,6 +2,8 @@
  * Lorem Ipsum and fake data generator utility functions
  */
 
+import { parseColor } from "@/utils/color";
+
 const WORDS = [
   "lorem", "ipsum", "dolor", "sit", "amet", "consectetur", "adipiscing", "elit",
   "sed", "do", "eiusmod", "tempor", "incididunt", "ut", "labore", "et", "dolore",
@@ -164,3 +166,62 @@ export function generateLorem(options: LoremOptions = {}): string {
   const { count = 3, type = "paragraphs", startWithLorem = true, random = Math.random } = options;
   return formatItems(generateItems(type, count, { startWithLorem, random }), type, "text");
 }
+
+/** The largest width or height of a placeholder image, in pixels. */
+export const PLACEHOLDER_MAX_SIZE = 4000;
+
+export interface PlaceholderOptions {
+  width: number;
+  height: number;
+  background: string;
+  foreground: string;
+  /** Empty text shows the size, such as "300 × 150". */
+  text: string;
+  /** Defaults to a sixth of the short side, at least 8. */
+  fontSize?: number;
+}
+
+// System fonts only, so the SVG never loads a font file.
+const SYSTEM_FONTS = "system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+
+const escapeXml = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+
+const checkSize = (value: number, name: string) => {
+  if (!Number.isInteger(value) || value < 1 || value > PLACEHOLDER_MAX_SIZE) {
+    throw new Error(`The ${name} must be a whole number from 1 to ${PLACEHOLDER_MAX_SIZE}.`);
+  }
+};
+
+/** A fill attribute with a hex color, plus an opacity attribute for a color that is not opaque. */
+const fillAttributes = (input: string, name: string) => {
+  const color = parseColor(input);
+  if (!color) throw new Error(`The ${name} is not a valid color.`);
+  const alpha = Math.round(color.alpha * 1000) / 1000;
+  return alpha < 1 ? `fill="${color.hex}" fill-opacity="${alpha}"` : `fill="${color.hex}"`;
+};
+
+/** The default text of a placeholder image. */
+export const placeholderLabel = (width: number, height: number) => `${width} × ${height}`;
+
+/** The default font size of a placeholder image. */
+export const placeholderFontSize = (width: number, height: number) => Math.max(8, Math.round(Math.min(width, height) / 6));
+
+/** Make a placeholder image as SVG. Throws for a size outside 1 to 4000 or an invalid color. */
+export function placeholderSvg({ width, height, background, foreground, text, fontSize }: PlaceholderOptions): string {
+  checkSize(width, "width");
+  checkSize(height, "height");
+  const backgroundFill = fillAttributes(background, "background");
+  const textFill = fillAttributes(foreground, "text color");
+  const size = fontSize && fontSize > 0 ? Math.round(fontSize) : placeholderFontSize(width, height);
+  const label = escapeXml(text.trim() || placeholderLabel(width, height));
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
+    `<rect width="${width}" height="${height}" ${backgroundFill}/>` +
+    `<text x="${width / 2}" y="${height / 2}" ${textFill} font-family="${SYSTEM_FONTS}" font-size="${size}" ` +
+    `text-anchor="middle" dominant-baseline="central">${label}</text></svg>`
+  );
+}
+
+/** A URL-encoded SVG data URI. It is shorter than Base64 and stays readable. */
+export const svgDataUri = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;

@@ -11,6 +11,9 @@ import {
   generateItems,
   formatItems,
   MAX_COUNT,
+  placeholderSvg,
+  svgDataUri,
+  PLACEHOLDER_MAX_SIZE,
 } from '@/utils/lorem';
 
 // A seeded random source, so tests that need many values stay repeatable.
@@ -176,5 +179,59 @@ describe('Lorem Utils', () => {
       expect(paragraphs.length).toBeGreaterThan(0);
       expect(paragraphs.length).toBeLessThanOrEqual(3);
     });
+  });
+});
+
+describe('placeholder image', () => {
+  const base = { width: 300, height: 150, background: '#cccccc', foreground: '#333333', text: '' };
+
+  it('sizes the SVG and shows the size as the default text', () => {
+    const svg = placeholderSvg(base);
+    expect(svg).toContain('width="300"');
+    expect(svg).toContain('height="150"');
+    expect(svg).toContain('viewBox="0 0 300 150"');
+    expect(svg).toContain('>300 × 150</text>');
+  });
+
+  it('sets the default font size from the short side, at least 8', () => {
+    expect(placeholderSvg(base)).toContain('font-size="25"');
+    expect(placeholderSvg({ ...base, width: 20, height: 20 })).toContain('font-size="8"');
+    expect(placeholderSvg({ ...base, fontSize: 40 })).toContain('font-size="40"');
+  });
+
+  it('escapes the text', () => {
+    const svg = placeholderSvg({ ...base, text: '<b>&"' });
+    expect(svg).toContain('&lt;b&gt;&amp;&quot;');
+    expect(svg).not.toContain('<b>');
+  });
+
+  it('normalizes colors and keeps the alpha', () => {
+    const svg = placeholderSvg({ ...base, background: 'rebeccapurple', foreground: 'rgb(255 0 0 / 50%)' });
+    expect(svg).toContain('fill="#663399"');
+    expect(svg).toContain('fill="#ff0000" fill-opacity="0.5"');
+  });
+
+  it('uses only the system font stack and no external resources', () => {
+    const svg = placeholderSvg(base);
+    expect(svg).toContain('font-family="system-ui');
+    expect(svg).not.toMatch(/href|url\(|@import|https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+  });
+
+  it('rejects sizes outside 1 to 4000 and invalid colors', () => {
+    expect(PLACEHOLDER_MAX_SIZE).toBe(4000);
+    expect(() => placeholderSvg({ ...base, width: 0 })).toThrow(/width/i);
+    expect(() => placeholderSvg({ ...base, height: 5000 })).toThrow(/height/i);
+    expect(() => placeholderSvg({ ...base, width: 1.5 })).toThrow(/width/i);
+    expect(() => placeholderSvg({ ...base, background: 'nope' })).toThrow(/background/i);
+    expect(() => placeholderSvg({ ...base, foreground: '' })).toThrow(/text color/i);
+    expect(placeholderSvg({ ...base, width: 1, height: 4000 })).toContain('viewBox="0 0 1 4000"');
+  });
+
+  it('makes a URL-encoded data URI', () => {
+    const uri = svgDataUri(placeholderSvg(base));
+    expect(uri.startsWith('data:image/svg+xml,')).toBe(true);
+    const body = uri.slice('data:image/svg+xml,'.length);
+    expect(body).not.toMatch(/[#<>"]/);
+    expect(decodeURIComponent(body)).toBe(placeholderSvg(base));
   });
 });

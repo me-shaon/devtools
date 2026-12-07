@@ -1,6 +1,10 @@
+import { isBasicAuthHeader } from "@/utils/basic-auth-header";
+import { looksLikeIban } from "@/utils/iban-mod97";
 import { failed, parseCidr } from "@/utils/ip-cidr";
 import { readJson } from "@/utils/json-repair";
 import { looksLikeToon } from "@/utils/toon-detect";
+import { looksLikeUserAgent } from "@/utils/user-agent-detect";
+import { looksLikeWrappedLink } from "@/utils/wrapped-link";
 
 /** A tool suggestion for pasted text. Higher scores are surer matches. */
 export interface PasteSuggestion {
@@ -113,10 +117,13 @@ export function detectPastedContent(raw: string, availableToolIds: ReadonlySet<s
   };
 
   if (single && isJwt(text)) add("jwt-decoder", "a JWT", 100);
+  if (single && isBasicAuthHeader(text)) add("base64", "a Basic auth header", 90);
   if (/-----BEGIN (CERTIFICATE|CERTIFICATE REQUEST)-----/.test(text)) add("certificate-decoder", "a certificate", 100);
   if (/-----BEGIN (OPENSSH PRIVATE KEY|PRIVATE KEY|PUBLIC KEY|RSA PRIVATE KEY|RSA PUBLIC KEY|EC PRIVATE KEY)-----/.test(text)) add("key-generator", "a key", 95);
   if (single && /^(ssh-rsa|ssh-ed25519|ecdsa-sha2-nistp(256|384|521)) AAAA[A-Za-z0-9+/]+=*( .*)?$/.test(text)) add("key-generator", "an SSH public key", 95);
   if (/^curl\s/i.test(text)) add("curl-to-code", "a cURL command", 95);
+  if (/^(sudo\s+)?(docker|podman)\s+(container\s+)?run\s/i.test(text)) add("docker-compose", "a docker run command", 95);
+  if (single && /^otpauth:\/\/(totp|hotp)\//i.test(text)) add("otp-generator", "an otpauth URI", 95);
   if (!single && /^(Received|Authentication-Results|ARC-Authentication-Results|DKIM-Signature|Received-SPF):/im.test(text) && /^[A-Za-z][\w-]*:\s/.test(text)) add("email-headers", "email headers", 90);
   if (isJson(text)) {
     if (/^\{\s*"log"\s*:/.test(text) && /"entries"\s*:\s*\[/.test(text)) add("har-viewer", "a HAR file", 98);
@@ -134,8 +141,10 @@ export function detectPastedContent(raw: string, availableToolIds: ReadonlySet<s
   if (single && /^-?0(x[0-9a-f_]+|o[0-7_]+|b[01_]+)$/i.test(text)) add("number-base", "a number literal", 80);
   const ip = single ? ipPaste(text) : null;
   if (ip) add("ip-cidr", ip, 85);
+  if (single && looksLikeIban(text)) add("checksum", "an IBAN", 85);
   if (single && /^(sudo\s+)?chmod\s+(--?[A-Za-z][\w-]*\s+)*([0-7]{3,4}|[ugoa]*[-+=][rwxXst]*(,[ugoa]*[-+=][rwxXst]*)*)\s+\S/.test(text)) add("chmod-calculator", "a chmod command", 95);
   if (single && /^[-dlbcps][r-][w-][xsS-][r-][w-][xsS-][r-][w-][xtT-][.@+]?$/.test(text)) add("chmod-calculator", "a file mode", 85);
+  if (single && looksLikeWrappedLink(text)) add("url-encoder", "a wrapped link", 82);
   if (single && /^https?:\/\/\S+$/i.test(text)) add("url-encoder", "a URL", 80);
   if (/^(a:\d+:\{|O:\d+:"|C:\d+:"|[^|:;{}"\s]+\|(a|s|i|b|d|O):)/.test(text)) add("php-tools", "PHP serialized data", 85);
   if (/^\s*(<\?php\s+)?(return\s+|\$\w+\s*=\s*)?(\[|array\s*\()[\s\S]*=>/i.test(text)) add("php-tools", "a PHP array", 70);
@@ -143,6 +152,7 @@ export function detectPastedContent(raw: string, availableToolIds: ReadonlySet<s
   if (/^\s*<(!doctype html|html|div|svg|section|body|head)\b/i.test(text)) {
     add(text.toLowerCase().includes("<svg") ? "svg-to-css" : "code-formatter", text.toLowerCase().includes("<svg") ? "SVG" : "HTML", 70);
   }
+  if (single && looksLikeUserAgent(text)) add("user-agent", "a user agent", 70);
   if (single && /%[0-9a-f]{2}/i.test(text) && !/\s/.test(text)) add("url-encoder", "URL-encoded text", 60);
   const compressed = compressedBase64(text);
   if (compressed) add("compression", compressed, compressed === "GZIP data" ? 95 : 75);

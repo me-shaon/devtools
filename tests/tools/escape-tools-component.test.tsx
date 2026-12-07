@@ -40,4 +40,22 @@ describe("EscapeTools", () => {
     fireEvent.change(screen.getByLabelText("Punycode domain"), { target: { value: "xn--zz.de" } });
     expect(await screen.findByRole("alert")).toHaveTextContent('Invalid Punycode label "xn--zz"');
   });
+
+  it("spells text with NATO code words", async () => {
+    render(<EscapeTools />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "NATO" }));
+    fireEvent.change(screen.getByLabelText("Text"), { target: { value: "SOS" } });
+    expect(await screen.findByDisplayValue("Sierra Oscar Sierra")).toBeInTheDocument();
+    expect(screen.getByLabelText("Code words")).toHaveValue("Sierra Oscar Sierra");
+  });
+
+  it("reports invalid binary with one alert", async () => {
+    render(<EscapeTools />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Binary" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Decode" }));
+    fireEvent.change(screen.getByLabelText("Binary"), { target: { value: "0100100" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/7 bits/);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByLabelText("Text")).not.toBeInTheDocument();
+  });
 });

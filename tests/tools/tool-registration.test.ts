@@ -12,6 +12,15 @@ describe("tool registration", () => {
     "mermaid-renderer",
     "db-diagram",
     "email-reader",
+    "otp-generator",
+    "text-encryption",
+    "http-status",
+    "mime-types",
+    "user-agent",
+    "docker-compose",
+    "meta-tags",
+    "keycode-info",
+    "ascii-art",
   ] as const)("registers %s for discovery and lazy loading", (id) => {
     expect(ALL_TOOLS.find((t) => t.id === id)?.keywords.length).toBeGreaterThan(
       0,

@@ -1,6 +1,6 @@
 /** Random strings and Nano IDs from the Web Crypto random source, without modulo bias. */
 
-export type RandomStringMode = "nanoid" | "custom" | "hex" | "base64url";
+export type RandomStringMode = "nanoid" | "custom" | "hex" | "base64url" | "mac";
 
 export const NANOID_ALPHABET = "useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict";
 export const HEX_ALPHABET = "0123456789abcdef";
@@ -116,6 +116,8 @@ export const LENGTH_LIMITS: Record<RandomStringMode, { min: number; max: number;
   custom: { min: 1, max: 256, fallback: 21 },
   hex: { min: 1, max: 128, fallback: 16 },
   base64url: { min: 1, max: 128, fallback: 32 },
+  /** A MAC address is always 6 bytes. */
+  mac: { min: 6, max: 6, fallback: 6 },
 };
 
 export const MAX_COUNT = 500;
@@ -125,13 +127,14 @@ export const isByteMode = (mode: RandomStringMode) => mode === "hex" || mode ===
 
 export function alphabetForMode(mode: RandomStringMode, customAlphabet: readonly string[] = []): readonly string[] {
   if (mode === "nanoid") return Array.from(NANOID_ALPHABET);
-  if (mode === "hex") return Array.from(HEX_ALPHABET);
+  if (mode === "hex" || mode === "mac") return Array.from(HEX_ALPHABET);
   if (mode === "base64url") return Array.from(BASE64URL_ALPHABET);
   return customAlphabet;
 }
 
 /** Entropy in bits of one generated string, prefix excluded. */
 export function entropyForOptions({ mode, length, alphabet = [] }: Pick<RandomStringOptions, "mode" | "length" | "alphabet">): number {
+  if (mode === "mac") return macRandomBits(0);
   if (isByteMode(mode)) return length * 8;
   return entropyBits(alphabetForMode(mode, alphabet).length, length);
 }
@@ -140,10 +143,69 @@ export function generateRandomString(options: Omit<RandomStringOptions, "count">
   const { mode, length, prefix = "" } = options;
   if (mode === "hex") return prefix + bytesToHex(randomBytes(length, fill));
   if (mode === "base64url") return prefix + bytesToBase64Url(randomBytes(length, fill));
+  if (mode === "mac") return generateMacAddress(DEFAULT_MAC_OPTIONS, fill);
   return prefix + randomFromAlphabet(alphabetForMode(mode, options.alphabet), length, fill);
 }
 
 export function generateRandomStrings(options: RandomStringOptions, fill: RandomFill = cryptoFill): string[] {
   const count = Math.min(Math.max(Math.trunc(options.count), 1), MAX_COUNT);
   return Array.from({ length: count }, () => generateRandomString(options, fill));
+}
+
+export type MacSeparator = ":" | "-" | "." | "";
+
+export interface MacOptions {
+  /** 0 to 5 leading bytes in hex, for example "00:1A:2B". */
+  prefix: string;
+  separator: MacSeparator;
+  uppercase: boolean;
+  /** Clears the I/G bit (bit 0 of the first byte). Applies only without a prefix. */
+  unicast: boolean;
+  /** Sets the U/L bit (bit 1 of the first byte). Applies only without a prefix. */
+  local: boolean;
+}
+
+export const DEFAULT_MAC_OPTIONS: MacOptions = { prefix: "", separator: ":", uppercase: false, unicast: true, local: true };
+
+const MAC_BYTES = 6;
+export const MAX_MAC_PREFIX_BYTES = 5;
+
+/** Reads a prefix such as "00:1A:2B", "00-1a-2b", "001a.2b", or "001a2b" into bytes. */
+export function normalizeMacPrefix(prefix: string): { bytes: number[]; error?: string } {
+  const hex = prefix.replace(/[\s:.-]/g, "");
+  if (!hex) return { bytes: [] };
+  if (!/^[0-9a-f]+$/i.test(hex)) return { bytes: [], error: "Use hex digits only, for example 00:1a:2b." };
+  if (hex.length % 2 !== 0) return { bytes: [], error: "Enter whole bytes of 2 hex digits each." };
+  if (hex.length / 2 > MAX_MAC_PREFIX_BYTES) return { bytes: [], error: `A prefix can have at most ${MAX_MAC_PREFIX_BYTES} bytes.` };
+  return { bytes: Array.from({ length: hex.length / 2 }, (_, i) => Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16)) };
+}
+
+/** Random bits in one MAC address. Without a prefix, the I/G and U/L bits are fixed. */
+export function macRandomBits(prefixBytes: number): number {
+  return (MAC_BYTES - prefixBytes) * 8 - (prefixBytes === 0 ? 2 : 0);
+}
+
+export function formatMacAddress(bytes: ArrayLike<number>, separator: MacSeparator, uppercase: boolean): string {
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const text = uppercase ? hex.toUpperCase() : hex;
+  if (separator === ".") return text.match(/.{4}/g)!.join(".");
+  return text.match(/.{2}/g)!.join(separator);
+}
+
+export function generateMacAddress(options: MacOptions, fill: RandomFill = cryptoFill): string {
+  const { bytes: prefix, error } = normalizeMacPrefix(options.prefix);
+  if (error) throw new Error(error);
+  const bytes = new Uint8Array(MAC_BYTES);
+  bytes.set(prefix);
+  bytes.set(randomBytes(MAC_BYTES - prefix.length, fill), prefix.length);
+  if (prefix.length === 0) {
+    bytes[0] = options.unicast ? bytes[0] & ~0x01 : bytes[0] | 0x01;
+    bytes[0] = options.local ? bytes[0] | 0x02 : bytes[0] & ~0x02;
+  }
+  return formatMacAddress(bytes, options.separator, options.uppercase);
+}
+
+export function generateMacAddresses(options: MacOptions, count: number, fill: RandomFill = cryptoFill): string[] {
+  const total = Math.min(Math.max(Math.trunc(count), 1), MAX_COUNT);
+  return Array.from({ length: total }, () => generateMacAddress(options, fill));
 }

@@ -15,6 +15,8 @@ import {
   parseDataUri,
   extensionForMime,
   sniffMimeType,
+  buildBasicAuth,
+  parseBasicAuth,
 } from '@/utils/base64';
 
 describe('Base64 Utils', () => {
@@ -145,5 +147,47 @@ describe('Base64 Utils', () => {
         'not valid UTF-8'
       );
     });
+  });
+});
+
+describe('Basic auth', () => {
+  it('builds the RFC 7617 example header', () => {
+    const result = buildBasicAuth('Aladdin', 'open sesame');
+    expect(result.token).toBe('QWxhZGRpbjpvcGVuIHNlc2FtZQ==');
+    expect(result.header).toBe('Authorization: Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==');
+    expect(result.curl).toBe("-u 'Aladdin:open sesame'");
+  });
+
+  it('encodes the credentials as UTF-8 (RFC 7617 section 2.1)', () => {
+    expect(buildBasicAuth('test', '123\u00a3').token).toBe('dGVzdDoxMjPCow==');
+  });
+
+  it('rejects a user name with a colon', () => {
+    expect(() => buildBasicAuth('a:b', 'x')).toThrow('The user name cannot contain a colon (RFC 7617).');
+  });
+
+  it('shell-quotes the curl option', () => {
+    expect(buildBasicAuth("o'neil", "it's $HOME").curl).toBe("-u 'o'\\''neil:it'\\''s $HOME'");
+  });
+
+  it('parses a header, a bare scheme, or a bare token', () => {
+    const expected = { user: 'Aladdin', password: 'open sesame' };
+    expect(parseBasicAuth('Authorization: Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==')).toEqual(expected);
+    expect(parseBasicAuth('authorization:basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==')).toEqual(expected);
+    expect(parseBasicAuth('basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==')).toEqual(expected);
+    expect(parseBasicAuth('  QWxhZGRpbjpvcGVuIHNlc2FtZQ==\n')).toEqual(expected);
+  });
+
+  it('round-trips a password with a colon and UTF-8 text', () => {
+    const { token } = buildBasicAuth('j\u00fcrgen', 'a:b:c');
+    expect(parseBasicAuth(token)).toEqual({ user: 'j\u00fcrgen', password: 'a:b:c' });
+  });
+
+  it('rejects bad input', () => {
+    expect(() => parseBasicAuth('   ')).toThrow('Paste a Basic auth header or token.');
+    expect(() => parseBasicAuth('aGVsbG8=')).toThrow('The decoded value has no colon.');
+    expect(() => parseBasicAuth('Bearer abc.def')).toThrow('The header uses the Bearer scheme, not Basic.');
+    expect(() => parseBasicAuth('Basic ***')).toThrow('Invalid Base64 format');
+    expect(() => parseBasicAuth('Basic //79')).toThrow('The decoded value is not UTF-8 text.');
   });
 });

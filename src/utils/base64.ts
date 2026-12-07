@@ -167,3 +167,63 @@ export function sniffMimeType(bytes: Uint8Array): string | null {
   }
   return null;
 }
+
+export interface BasicAuth {
+  /** Base64 of "user:password" in UTF-8. */
+  token: string;
+  /** The full HTTP header line. */
+  header: string;
+  /** The curl option, quoted for a POSIX shell. */
+  curl: string;
+}
+
+export interface BasicAuthCredentials {
+  user: string;
+  password: string;
+}
+
+// The shape lives in a tiny module so the paste detector in the main chunk does not pull in this file.
+export { BASIC_AUTH_HEADER, isBasicAuthHeader } from './basic-auth-header';
+
+/** Quote a value for a POSIX shell: single quotes, with each ' written as '\''. */
+const shellQuote = (value: string) => `'${value.replace(/'/g, "'\\''")}'`;
+
+/**
+ * Build an HTTP Basic auth header (RFC 7617, UTF-8).
+ * @throws Error if the user name contains a colon
+ */
+export function buildBasicAuth(user: string, password: string): BasicAuth {
+  if (user.includes(':')) {
+    throw new Error('The user name cannot contain a colon (RFC 7617).');
+  }
+  const token = bytesToBase64(new TextEncoder().encode(`${user}:${password}`));
+  return { token, header: `Authorization: Basic ${token}`, curl: `-u ${shellQuote(`${user}:${password}`)}` };
+}
+
+/**
+ * Read the user name and password from "Authorization: Basic x", "Basic x", or a bare token.
+ * The value splits at the first colon, so the password may contain colons.
+ * @throws Error if the input is empty, uses another scheme, or does not decode to "user:password"
+ */
+export function parseBasicAuth(text: string): BasicAuthCredentials {
+  const value = text.trim().replace(/^authorization\s*:\s*/i, '');
+  if (!value) {
+    throw new Error('Paste a Basic auth header or token.');
+  }
+  const scheme = /^([A-Za-z][\w-]*)\s+(\S+)$/.exec(value);
+  if (scheme && scheme[1].toLowerCase() !== 'basic') {
+    throw new Error(`The header uses the ${scheme[1]} scheme, not Basic.`);
+  }
+  const bytes = base64ToBytes(scheme ? scheme[2] : value);
+  let decoded: string;
+  try {
+    decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error('The decoded value is not UTF-8 text.');
+  }
+  const colon = decoded.indexOf(':');
+  if (colon < 0) {
+    throw new Error('The decoded value has no colon.');
+  }
+  return { user: decoded.slice(0, colon), password: decoded.slice(colon + 1) };
+}

@@ -13,6 +13,7 @@ import {
   netmaskToPrefix,
   parseAddress,
   parseCidr,
+  parseIPv4,
   parseIPv6,
   parseRange,
   rangeToCidrs,
@@ -23,6 +24,7 @@ import {
   toHex,
   type CidrInfo,
 } from "@/utils/ip-cidr";
+import { generateUlaPrefix, parseIPv4Loose, readLooseIPv4, toOctalDotted } from "@/utils/ip-forms";
 
 const info = (text: string): CidrInfo => {
   const result = calculateCidr(text);
@@ -362,5 +364,90 @@ describe("merge", () => {
   it("reads a host-bit address as its network", () => {
     expect(mergeCidrs("10.0.0.7/24").cidrs).toEqual(["10.0.0.0/24"]);
     expect(parseAddress("10.0.0.7")).toMatchObject({ ok: true, value: { version: 4 } });
+  });
+});
+
+describe("loose IPv4 forms", () => {
+  const loose = (text: string) => {
+    const result = parseIPv4Loose(text);
+    if (!result.ok) throw new Error(result.error);
+    return result.value;
+  };
+
+  it("reads integer, hex, octal, and short forms as one address", () => {
+    for (const text of ["3232235777", "0xC0A80101", "0xc0a80101", "0300.0250.01.01", "192.168.257", "192.11010305"]) {
+      expect(formatIPv4(loose(text).value)).toBe("192.168.1.1");
+    }
+  });
+
+  it("names the form it read", () => {
+    expect(loose("3232235777").form).toBe("integer");
+    expect(loose("0xC0A80101").form).toBe("hex");
+    expect(loose("0xC0.0xA8.0x1.0x1").form).toBe("hex");
+    expect(loose("0300.0250.01.01").form).toBe("octal");
+    expect(loose("030052000401").form).toBe("octal");
+    expect(loose("192.168.257").form).toBe("short");
+    expect(loose("192.11010305").form).toBe("short");
+    expect(loose("0xC0.168.0401").form).toBe("mixed");
+    expect(loose(" 3232235777 ").form).toBe("integer");
+  });
+
+  it("rejects values that do not fit and bad parts", () => {
+    for (const text of ["4294967296", "0x1FFFFFFFF", "256.1.1.1", "08.1.1.1", "1.2.3.4.5", "", "1..2", "0x", "1.2.3.-4", "1 2", "1.256.65536"]) {
+      expect(parseIPv4Loose(text).ok).toBe(false);
+    }
+  });
+
+  it("writes the dotted octal form", () => {
+    expect(toOctalDotted(0xc0a80101n)).toBe("0300.0250.01.01");
+    expect(toOctalDotted(0n)).toBe("0.0.0.0");
+  });
+
+  it("keeps the strict parser unchanged", () => {
+    expect(parseIPv4("010.0.0.1").ok).toBe(false);
+    expect(error("010.0.0.1")).toContain("leading zero");
+  });
+
+  it("reads a loose form from the main input only when the intent is clear", () => {
+    expect(readLooseIPv4("3232235777")).toMatchObject({ value: 0xc0a80101n, form: "integer" });
+    expect(readLooseIPv4("0xC0A80101")).toMatchObject({ value: 0xc0a80101n, form: "hex" });
+    expect(readLooseIPv4("0xC")).toMatchObject({ value: 12n, form: "hex" });
+    expect(readLooseIPv4("192.168.257")).toMatchObject({ value: 0xc0a80101n, form: "short" });
+    expect(readLooseIPv4("0300.0250.01.01")).toMatchObject({ value: 0xc0a80101n, form: "octal" });
+    // Incomplete dotted input and small numbers keep the normal validation message.
+    for (const text of ["1", "192", "255", "192.168", "192.168.1", "192.168.1.", "10.0.0.1/8", "3232235777/24", "3232235777 255.0.0.0", "1.2.3.300", "cafe"]) {
+      expect(readLooseIPv4(text)).toBeNull();
+    }
+  });
+});
+
+describe("unique local IPv6 prefix", () => {
+  it("builds the prefix and the first /64 subnets from 40 random bits", () => {
+    const fixed = (bytes: Uint8Array) => {
+      bytes.set([0x12, 0x34, 0x56, 0x78, 0x9a]);
+      return bytes;
+    };
+    expect(generateUlaPrefix(fixed)).toEqual({
+      prefix: "fd12:3456:789a::/48",
+      globalId: "12:3456:789a",
+      subnets: ["fd12:3456:789a::/64", "fd12:3456:789a:1::/64", "fd12:3456:789a:2::/64", "fd12:3456:789a:3::/64"],
+    });
+  });
+
+  it("keeps leading zeros in the global ID", () => {
+    const zeros = (bytes: Uint8Array) => {
+      bytes.set([0x00, 0x00, 0x05, 0x00, 0x0a]);
+      return bytes;
+    };
+    expect(generateUlaPrefix(zeros)).toMatchObject({ prefix: "fd00:5:a::/48", globalId: "00:0005:000a" });
+  });
+
+  it("uses a random source by default, and the prefix is a unique local block", () => {
+    const { prefix } = generateUlaPrefix();
+    expect(prefix).toMatch(/^fd[0-9a-f]{2}(:[0-9a-f]{1,4}){2}::\/48$/);
+    const result = info(prefix);
+    expect(result.prefix).toBe(48);
+    expect(result.type.label).toBe("Unique local");
+    expect(generateUlaPrefix().prefix).not.toBe(prefix);
   });
 });

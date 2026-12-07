@@ -1,6 +1,6 @@
 # DevTools
 
-A desktop workspace with 62 developer utilities for macOS, Windows, and Linux. Format JSON, inspect tokens and certificates, convert data, generate code, and prepare text and images for AI workflows with local processing.
+A desktop workspace with 71 developer utilities for macOS, Windows, and Linux. Format JSON, inspect tokens and certificates, convert data, generate code, and prepare text and images for AI workflows with local processing.
 
 ![DevTools — everyday developer tools in one free, offline app for macOS, Windows, and Linux. Your data never leaves your computer.](assets/readme-banner.jpg)
 
@@ -78,11 +78,13 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 
 - **JSON Viewer** - Format, minify, sort, and query JSON live, convert it to YAML or XML, and repair JSON5, NDJSON, and Python, Ruby, or JavaScript literals
 - **Code Playground** - Experiment with JavaScript, HTML, and CSS
-- **Regex Tester** - Test a pattern as you type, with highlighted matches, capture groups, and live replace
+- **Regex Tester** - Test a pattern as you type, with highlighted matches, capture groups, live replace, and a cheatsheet that inserts tokens on click
 - **JSON to Code** - Generate TypeScript, Go, Rust, Python, Swift, and Kotlin types, or a JSON Schema, from JSON
 - **JSON Schema Validator** - Check JSON or YAML against a JSON Schema as you type, and click each error to find the failing value
 - **JSON Diff** - Compare two JSON or YAML documents by value, list changes by path, match array items by key, and copy the changes as a JSON Patch
 - **X.509 Certificate Decoder** - Read PEM and DER certificates and CSRs, check validity and fingerprints, and verify a chain offline
+- **Meta Tag Generator** - Fill in a form to get the title, description, Open Graph, and Twitter tags for a page. Preview the link card without loading the image, and import tags from existing HTML
+- **Keycode Info** - Press a key to see its key, code, keyCode, location, and modifiers. Copy a ready JavaScript condition for the key press
 - **HTML Preview** - Render HTML in a sandbox that cannot reach the network or the app
 - **Mermaid Renderer** - Render Mermaid flowcharts and sequence, class, ER, state, Gantt, and other diagrams as you type, and save them as SVG or PNG. Draw flowcharts on a canvas: add nodes, pick shapes, and drag links, and the Mermaid text updates
 - **DB Diagram** - Draw database schemas from DBML and edit tables, columns, and references on the canvas. Import SQL from PostgreSQL, MySQL, SQL Server, Snowflake, or SQLite, or a Mermaid erDiagram. Includes an offline DBML reference. Export SQL, Mermaid, JSON, SVG, or PNG
@@ -95,35 +97,40 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 
 - **Hash Generator** - MD5, SHA-1, SHA-2, SHA-3, and Keccak-256 hashes, HMAC, and file hashing
 - **UUID Generator** - Generate v1/v3/v4/v5/v6/v7 UUIDs and ULIDs, and inspect existing IDs
-- **Password Generator** - Generate secure passwords and passphrases with strength analysis
-- **Lorem Ipsum** - Generate placeholder text and fake names, emails, URLs, and titles as text or a JSON array
+- **Password Generator** - Generate secure passwords, and check the strength and crack time of any password with zxcvbn
+- **Lorem Ipsum** - Generate placeholder text and fake names, emails, URLs, and titles as text or a JSON array. Make placeholder images as SVG, data URI, or PNG
 - **QR Generator** - Make QR codes for text, Wi-Fi, contacts, email, phone, SMS, locations and events, with an optional logo, and save them as PNG or SVG
 - **Bcrypt Generator** - Generate bcrypt hashes locally
-- **Random String** - Generate Nano IDs, hex and Base64URL tokens, and strings from a custom alphabet
+- **Random String** - Generate Nano IDs, hex and Base64URL tokens, strings from a custom alphabet, and MAC addresses
 - **Key Pair Generator** - Generate RSA, ECDSA, and Ed25519 key pairs as PEM, JWK, and OpenSSH keys with fingerprints, or convert a key you paste
+- **OTP Generator** - Generate and check TOTP and HOTP codes from a Base32 secret or an otpauth:// URI, with a QR code for authenticator apps
 
 ### Converters
 
-- **Base64** - Encode and decode Base64 and Base32 text, files, and data URIs, with a URL-safe mode
+- **Base64** - Encode and decode Base64 and Base32 text, files, and data URIs, with a URL-safe mode. Build and decode HTTP Basic auth headers
 - **Case Converter** - Convert names to camelCase, snake_case, kebab-case, and 8 more cases live, one name per line, and make URL slugs
 - **Number Base** - See a number in binary, octal, decimal, hex, any base to 36, and Roman numerals as you type, with two's complement views, integer expressions, and a clickable bit grid
 - **Markdown** - Live preview of GitHub Flavored Markdown with tables, task lists, and inline HTML. Remote images load only when you allow them. Copy the sanitized HTML
-- **URL Encoder** - Encode and decode URLs, and parse a URL into editable parts and query parameters
+- **URL Encoder** - Encode and decode URLs, and parse a URL into editable parts and query parameters. Unwrap Safe Links, Proofpoint, and other redirect links without opening them
 - **CSV to JSON** - Bidirectional CSV and JSON conversion with custom delimiters and nested key flattening
-- **Config Converter** - Convert between JSON, YAML, TOML, .env, Java .properties, and TOON files, including multi-document YAML, and see how many LLM tokens TOON saves against JSON
-- **Escape Tools** - Escape and unescape HTML entities, backslash strings, Unicode, and hex, and convert domain names to and from Punycode
+- **Config Converter** - Convert between JSON, YAML, TOML, .env, Java .properties, TOON, and XML files, including multi-document YAML and XML attributes, and see how many LLM tokens TOON saves against JSON
+- **Escape Tools** - Escape and unescape HTML entities, backslash strings, Unicode, hex, and binary. Spell text with the NATO phonetic alphabet. Convert domain names to and from Punycode
 - **HTML to JSX** - Convert HTML markup into React JSX
 - **SVG to CSS** - Shrink an SVG with SVGO, then turn it into a small data URI and ready CSS for backgrounds and masks
 - **PHP Tools** - Convert serialize() data, session data, and PHP arrays to JSON and back, and repair broken string lengths
 - **Compression** - Decompress GZIP, zlib, and raw deflate from Base64, hex, or a .gz file, and compress text back, with format detection
 - **cURL to Code** - Convert a cURL command to fetch, Node, Python, Go, PHP, Rust, or HTTPie code
+- **Docker Run to Compose** - Turn one or more docker run commands into a compose.yaml file, with a warning for each flag that Compose cannot express
 
 ### Network
 
-- **IP / CIDR Calculator** - Get the network, broadcast, host range, masks, and address type for IPv4 and IPv6 blocks, and split, merge, or check ranges
+- **IP / CIDR Calculator** - Get the network, broadcast, host range, masks, and address type for IPv4 and IPv6 blocks, read integer, hex, and octal IPv4 forms, split, merge, or check ranges, and generate IPv6 unique local prefixes
 - **HAR Viewer** - Filter, sort, and inspect the requests in a .har file from the browser, copy a request as cURL, and save a sanitized copy without credentials and cookies
 - **Email Reader** - Open .eml and Outlook .msg files to read the sender, recipients, headers, and body, preview HTML mail without loading remote images, and save attachments
 - **Email Header Analyzer** - Paste the headers of a message to see each server it passed through, the delay at each hop, and the SPF, DKIM, DMARC, and ARC results
+- **HTTP Status Codes** - Search every registered status code and common nginx and Cloudflare codes, with a plain-English cause and the RFC section
+- **MIME Types** - Look up the type for an extension or the extensions for a type, and check a file's content against its extension
+- **User-Agent Parser** - Parse a user agent into browser, engine, OS, device, and CPU, and name crawlers and HTTP clients. Paste a log extract to parse one line at a time
 
 ### Time & Date
 
@@ -139,7 +146,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 - **Color Palette** - Convert any CSS color to HEX, RGB, HSL, HWB, OKLCH, and HSV with alpha. Build shades and harmony palettes from that color and copy them as CSS variables or JSON. Check WCAG contrast with a suggested fix, simulate color blindness on colors and images, and reuse the last 8 colors. Build linear and radial CSS gradients in the Gradient tab
 - **Image Converter** - Convert and compress single images or batches locally to JPEG (MozJPEG), PNG (OxiPNG), WebP, or AVIF. Resize with Lanczos3 and other filters, and reduce the color palette. Crop, rotate, and flip an image in the Edit Image tab
 - **QR Reader** - Read a QR code from an image file, a dropped image, or a pasted screenshot
-- **PDF Tools** - Merge PDFs, split or extract pages, reorder, rotate, and delete pages, turn images into a PDF, and save pages as PNG or JPEG. The new PDF keeps no document metadata from the source files
+- **PDF Tools** - Merge PDFs, split or extract pages, reorder, rotate, and delete pages, turn images into a PDF, save pages as PNG or JPEG, and check digital signatures offline. The new PDF keeps no document metadata from the source files
 
 ### Text Tools
 
@@ -148,6 +155,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 - **API Formatter** - Format REST and GraphQL responses with tree view and search
 - **String Inspector** - Count characters, words, lines, and bytes, find hidden Unicode characters, and check Unicode normalization (NFC, NFD, NFKC, NFKD)
 - **Line Tools** - Filter, sort, reverse, dedupe, trim, and shuffle lines, and compare two lists. Split, join, wrap, replace, sum, or multiply lines in Transform mode
+- **ASCII Art** - Turn text into FIGlet banners in 6 fonts for READMEs, CLI start screens, and code comments. Wrap the art in `//`, `#`, or `/* */` comments
 
 ### AI Tools
 
@@ -161,7 +169,8 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 
 - **Unit Converter** - Convert length, weight, temperature, and data units
 - **chmod Calculator** - Set file permissions with checkboxes, octal, or `rwx` text, apply expressions such as `u+x`, and see the chmod commands, a plain-English summary, and umask defaults
-- **Checksum** - Calculate six common CRC variants from text, hex bytes, or a file, and validate or append Luhn check digits
+- **Checksum** - Calculate six common CRC variants from text, hex bytes, or a file, validate or append Luhn check digits, and validate IBANs
+- **Text Encryption** - Encrypt and decrypt text with a password using AES-256-GCM, or in the `openssl enc` format
 
 ## Development
 

@@ -268,3 +268,100 @@ describe("detectConfigFormat", () => {
     expect(detectConfigFormat("")).toBeNull();
   });
 });
+
+describe("XML", () => {
+  const run = (input: string, from: ConfigFormat, to: ConfigFormat, options: Partial<ConvertOptions> = {}) =>
+    convertConfig(input, from, to, { indent: 2, envNesting: "__", ...options });
+  const toJson = (input: string, options: Partial<ConvertOptions> = {}) => JSON.parse(run(input, "xml", "json", options).output);
+  const DECL = '<?xml version="1.0" encoding="UTF-8"?>\n';
+
+  it("turns repeated sibling elements into an array", () => {
+    expect(toJson("<a><b>1</b><b>2</b></a>")).toEqual({ a: { b: ["1", "2"] } });
+  });
+
+  it("writes attributes with an @ prefix and mixed text as #text", () => {
+    expect(toJson('<user id="7" active="true">Ada</user>')).toEqual({ user: { "@id": "7", "@active": "true", "#text": "Ada" } });
+  });
+
+  it("detects numbers and booleans when asked", () => {
+    expect(toJson('<user id="7" active="true">Ada</user>', { xmlTypes: true })).toEqual({ user: { "@id": 7, "@active": true, "#text": "Ada" } });
+    expect(toJson("<a><n>1.5</n><z>007</z><e></e><s>yes</s></a>", { xmlTypes: true })).toEqual({ a: { n: 1.5, z: "007", e: "", s: "yes" } });
+  });
+
+  it("reads CDATA as text and ignores whitespace between elements", () => {
+    expect(toJson("<a>\n  <b><![CDATA[x < y]]></b>\n  <c/>\n</a>")).toEqual({ a: { b: "x < y", c: "" } });
+  });
+
+  it("converts XML to YAML through the same path", () => {
+    expect(run("<a><b>1</b></a>", "xml", "yaml").output).toBe("a:\n  b: \"1\"\n");
+  });
+
+  it("drops comments and processing instructions with a note", () => {
+    const result = run('<?xml version="1.0"?><!-- c --><a><?pi x?><b>1</b></a>', "xml", "json");
+    expect(JSON.parse(result.output)).toEqual({ a: { b: "1" } });
+    expect(result.notes).toEqual(["Comments and processing instructions are not kept."]);
+    expect(run("<a/>", "xml", "json").notes).toBeUndefined();
+  });
+
+  it("writes @ keys as attributes and #text as text", () => {
+    expect(run('{"a":{"@id":"1","b":"x"}}', "json", "xml").output).toBe(`${DECL}<a id="1">\n  <b>x</b>\n</a>\n`);
+    expect(run('{"user":{"@id":7,"#text":"Ada"}}', "json", "xml").output).toBe(`${DECL}<user id="7">Ada</user>\n`);
+  });
+
+  it("uses the chosen indent and writes arrays as repeated elements", () => {
+    expect(run('{"a":{"b":[1,2],"c":null}}', "json", "xml", { indent: 4 }).output).toBe(`${DECL}<a>\n    <b>1</b>\n    <b>2</b>\n    <c/>\n</a>\n`);
+    expect(run('{"a":{"b":[],"c":"x"}}', "json", "xml").output).toBe(`${DECL}<a>\n  <b/>\n  <c>x</c>\n</a>\n`);
+  });
+
+  it("wraps several top-level keys in <root> and adds a note", () => {
+    const result = run('{"a":1,"b":2}', "json", "xml");
+    expect(result.output).toBe(`${DECL}<root>\n  <a>1</a>\n  <b>2</b>\n</root>\n`);
+    expect(result.notes).toEqual(["XML needs one root element, so the output wraps the data in <root>."]);
+    expect(run("[1,2]", "json", "xml").output).toBe(`${DECL}<root>\n  <item>1</item>\n  <item>2</item>\n</root>\n`);
+  });
+
+  it("escapes text and attribute values", () => {
+    expect(run('{"a":{"@t":"\\"x\\" & <y>","#text":"1 < 2 & 3 > 2"}}', "json", "xml").output).toBe(
+      `${DECL}<a t="&quot;x&quot; &amp; &lt;y&gt;">1 &lt; 2 &amp; 3 &gt; 2</a>\n`,
+    );
+  });
+
+  it("rejects keys that are not valid XML names", () => {
+    expect(() => run('{"a":{"first name":1}}', "json", "xml")).toThrow('"first name" is not a valid XML name');
+    expect(() => run('{"a":{"1st":1}}', "json", "xml")).toThrow('"1st" is not a valid XML name');
+    expect(() => run('{"a":{"@bad attr":1}}', "json", "xml")).toThrow('"bad attr" is not a valid XML name');
+    expect(() => run('{"a":{"@id":{"x":1}}}', "json", "xml")).toThrow('"@id" needs a text value');
+    expect(() => run('{"a":"bell\\u0007"}', "json", "xml")).toThrow(/control character/);
+  });
+
+  it("keeps Unicode and namespace prefixes in names", () => {
+    const xml = '<x:café xmlns:x="urn:x" x:id="1"><x:b>ü</x:b></x:café>';
+    const json = run(xml, "xml", "json").output;
+    expect(JSON.parse(json)).toEqual({ "x:café": { "@xmlns:x": "urn:x", "@x:id": "1", "x:b": "ü" } });
+    expect(run(json, "json", "xml").output).toBe(`${DECL}<x:café xmlns:x="urn:x" x:id="1">\n  <x:b>ü</x:b>\n</x:café>\n`);
+  });
+
+  it("keeps elements, attributes, and text in a round trip", () => {
+    const xml = '<cfg env="prod"><server port="80">web</server><server port="81">api</server><name>demo &amp; co</name><empty/></cfg>';
+    const json = run(xml, "xml", "json").output;
+    const back = run(json, "json", "xml").output;
+    expect(JSON.parse(run(back, "xml", "json").output)).toEqual(JSON.parse(json));
+    expect(back).toContain('<server port="80">web</server>');
+    expect(back).toContain("<name>demo &amp; co</name>");
+  });
+
+  it("gives the safe error for DOCTYPE and a parser error for broken XML", () => {
+    expect(() => run('<!DOCTYPE x SYSTEM "https://example.com"><x/>', "xml", "json")).toThrow("DTD and entity declarations are not supported. Remove them before you convert.");
+    expect(() => run("<a><b></a>", "xml", "json")).toThrow(ConversionError);
+    expect(() => run("<a><b></a>", "xml", "json")).toThrow(/^Line 1, column \d+: Unexpected close tag/);
+  });
+
+  it("detects XML but not HTML", () => {
+    expect(detectConfigFormat('<?xml version="1.0"?>\n<a/>')).toBe("xml");
+    expect(detectConfigFormat("<config><port>80</port></config>")).toBe("xml");
+    expect(detectConfigFormat("<!DOCTYPE html><html><body></body></html>")).toBeNull();
+    expect(detectConfigFormat("<html><body><p>x</p></body></html>")).toBeNull();
+    expect(detectConfigFormat("<div>hi</div>")).toBeNull();
+    expect(detectConfigFormat("<a><b>")).toBeNull();
+  });
+});

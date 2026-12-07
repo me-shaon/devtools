@@ -5,6 +5,10 @@ import {
   decodePunycode,
   encodePunycode,
   decodeBackslash,
+  decodeBinary,
+  decodeNato,
+  encodeBinary,
+  encodeNato,
   decodeHex,
   decodeHtml,
   decodeUnicode,
@@ -198,5 +202,80 @@ describe("IDN", () => {
 
   it("rejects labels longer than 63 characters", () => {
     expect(convertIdn(`${"ü".repeat(60)}.de`, "toAscii")).toMatchObject({ ok: false, error: expect.stringContaining("63") });
+  });
+});
+
+describe("Binary", () => {
+  it("encodes UTF-8 bytes as 8 bits each", () => {
+    expect(encodeBinary("Hi", { spaced: true })).toBe("01001000 01101001");
+    expect(encodeBinary("Hi", { spaced: false })).toBe("0100100001101001");
+    expect(encodeBinary("é", { spaced: true })).toBe("11000011 10101001");
+  });
+
+  it("decodes bits and ignores whitespace", () => {
+    expect(decodeBinary("0100100001101001")).toEqual({ ok: true, value: "Hi" });
+    expect(decodeBinary(" 01001000\n01101001 ")).toEqual({ ok: true, value: "Hi" });
+  });
+
+  it("reports a bit count that is not a multiple of 8", () => {
+    expect(decodeBinary("0100100")).toMatchObject({ ok: false, error: expect.stringMatching(/7 bits/) });
+  });
+
+  it("reports characters other than 0 and 1", () => {
+    expect(decodeBinary("2")).toMatchObject({ ok: false, error: expect.stringMatching(/"2"/) });
+  });
+
+  it("reports invalid UTF-8", () => {
+    expect(decodeBinary("11000011")).toMatchObject({ ok: false, error: expect.stringMatching(/UTF-8/) });
+  });
+
+  it("round trips text", () => {
+    const text = "👨\u200D👩 naïve\n";
+    expect(decodeBinary(encodeBinary(text, { spaced: true }))).toEqual({ ok: true, value: text });
+  });
+});
+
+describe("NATO phonetic alphabet", () => {
+  it("spells letters, digits, and spaces", () => {
+    expect(encodeNato("Hi 7")).toBe("Hotel India (space) Seven");
+    expect(encodeNato("jx9")).toBe("Juliett X-ray Nine");
+    expect(encodeNato("a")).toBe("Alfa");
+  });
+
+  it("quotes characters that have no code word", () => {
+    expect(encodeNato("a-b")).toBe('Alfa "-" Bravo');
+    expect(encodeNato('é"')).toBe('"é" """');
+  });
+
+  it("writes a newline as (newline) and starts a new line", () => {
+    expect(encodeNato("a\nb")).toBe("Alfa (newline)\nBravo");
+    expect(encodeNato("a\r\nb")).toBe("Alfa (newline)\nBravo");
+  });
+
+  it("decodes any case and both spellings", () => {
+    expect(decodeNato("hotel india (space) seven")).toEqual({ ok: true, value: "HI 7" });
+    expect(decodeNato("ALPHA juliet xray X-RAY")).toEqual({ ok: true, value: "AJXX" });
+    expect(decodeNato("Niner Tree Fower Fife Nine")).toEqual({ ok: true, value: "93459" });
+  });
+
+  it("accepts spaces, commas, and newlines between words", () => {
+    expect(decodeNato("Alfa,Bravo, Charlie\nDelta")).toEqual({ ok: true, value: "ABCD" });
+  });
+
+  it("reads quoted characters and (newline)", () => {
+    expect(decodeNato('Alfa "-" "," """ " " (newline)\nBravo')).toEqual({ ok: true, value: 'A-," \nB' });
+  });
+
+  it("names an unknown word", () => {
+    expect(decodeNato("Alfa banana")).toMatchObject({ ok: false, error: expect.stringMatching(/"banana"/) });
+  });
+
+  it("reports an unclosed quote", () => {
+    expect(decodeNato('Alfa "ab')).toMatchObject({ ok: false, error: expect.stringMatching(/quote/i) });
+  });
+
+  it("round trips text except letter case", () => {
+    expect(decodeNato(encodeNato("Ab9"))).toEqual({ ok: true, value: "AB9" });
+    expect(decodeNato(encodeNato('x-1, "ü"\nz 😀'))).toEqual({ ok: true, value: 'X-1, "ü"\nZ 😀' });
   });
 });

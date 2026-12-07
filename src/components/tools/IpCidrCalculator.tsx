@@ -1,5 +1,6 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { Binary, Network, Split, SquareDashed } from "lucide-react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { Binary, Dices, Network, Split, SquareDashed } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -32,6 +33,7 @@ import {
   type CidrInfo,
   type ContainsResult,
 } from "@/utils/ip-cidr";
+import { generateUlaPrefix, readLooseIPv4, toOctalDotted, type UlaPrefix } from "@/utils/ip-forms";
 
 const EXAMPLES = [
   { label: "Private /24", value: "192.168.1.10/24" },
@@ -49,6 +51,14 @@ const FAQ_ITEMS: ToolFaqItem[] = [
     a: "Type an address, such as 10.1.2.3 or 2001:db8::1. Add a prefix length with a slash, such as 10.0.0.0/8. For IPv4, you can also add a dotted netmask after a space or a slash, such as 192.168.1.10 255.255.255.0. A bare address is a /32 or a /128.",
   },
   {
+    q: "Can I enter an IPv4 address as a number?",
+    a: "Yes. The tool reads the forms that inet_aton accepts. 3232235777, 0xC0A80101, 0300.0250.01.01, and 192.168.257 all mean 192.168.1.1. A part that starts with 0 is octal, and 0x starts a hex part. A note under the field names the form. These forms work only without a prefix or a netmask.",
+  },
+  {
+    q: "Why does 192.168.1 show an error and not 192.168.0.1?",
+    a: "inet_aton reads 192.168.1 as 192.168.0.1, but you usually type it on the way to a full address. So the tool reads a short form only when its last part is above 255, such as 192.168.257. A single decimal number must also be above 255. A hex number always works.",
+  },
+  {
     q: "Why are two addresses not usable in most IPv4 blocks?",
     a: "The first address names the network, and the last address is the broadcast address. A /31 is different. RFC 3021 lets a point-to-point link use both of its addresses, with no broadcast. A /32 is one host.",
   },
@@ -59,6 +69,10 @@ const FAQ_ITEMS: ToolFaqItem[] = [
   {
     q: "How does the tool write IPv6 addresses?",
     a: "It follows RFC 5952. Letters are lower case and leading zeros are removed. The longest run of two or more zero groups becomes \"::\". On a tie, the first run is compressed. An IPv4-mapped address ends in dotted form, such as ::ffff:192.0.2.1.",
+  },
+  {
+    q: "How does the tool make a unique local prefix?",
+    a: "It puts fd in front of a 40-bit global ID from your device's secure random source. RFC 4193 also describes a SHA-1 method with the time and a MAC address. That method only exists to get random bits, and the RFC allows any good random source. Pick one prefix per site and keep it.",
   },
   {
     q: "Does the tool send my addresses anywhere?",
@@ -112,12 +126,18 @@ export function IpCidrCalculator() {
   const [splitValue, setSplitValue] = useState("4");
   const [listMode, setListMode] = useState<ListMode>("range");
   const [listInput, setListInput] = useState("10.0.0.5 - 10.0.0.20");
+  const [ula, setUla] = useState<UlaPrefix | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const inputText = useDebouncedValue(input);
   const containsText = useDebouncedValue(containsInput);
   const listText = useDebouncedValue(listInput);
 
-  const result = useMemo(() => calculateCidr(inputText), [inputText]);
+  const { result, loose } = useMemo(() => {
+    const strict = calculateCidr(inputText);
+    const read = strict.ok ? null : readLooseIPv4(inputText);
+    return read ? { result: calculateCidr(formatIPv4(read.value)), loose: read } : { result: strict, loose: null };
+  }, [inputText]);
   const info = result.ok ? result.value : null;
 
   const contains = useMemo(() => (info && containsText.trim() ? checkContains(info, containsText) : null), [info, containsText]);
@@ -154,6 +174,7 @@ export function IpCidrCalculator() {
             <div className="flex flex-wrap gap-2">
               <Input
                 id="ip-cidr-input"
+                ref={inputRef}
                 type="text"
                 aria-invalid={!result.ok}
                 spellCheck={false}
@@ -180,6 +201,11 @@ export function IpCidrCalculator() {
               <div className="workspace-notice rounded-md" data-tone="error" role="alert">
                 {result.error}
               </div>
+            )}
+            {info && loose && (
+              <p className="text-xs text-muted-foreground" role="status">
+                Read {inputText.trim()} as the {loose.form} form of {formatIPv4(loose.value)}.
+              </p>
             )}
             {info?.hostBitsSet && (
               <p className="text-xs text-muted-foreground" role="status">
@@ -235,6 +261,7 @@ export function IpCidrCalculator() {
               )}
               <ValueRow label="Decimal" value={info.address.toString()} />
               <ValueRow label="Hex" value={toHex(info.address, info.version)} />
+              {info.version === 4 && <ValueRow label="Octal" value={toOctalDotted(info.address)} />}
               {info.version === 4 && (
                 <>
                   <ValueRow label="IPv4-mapped IPv6" value={ipv4MappedForms(info.address).dotted} />
@@ -435,6 +462,54 @@ export function IpCidrCalculator() {
               {!list && <p className="text-sm text-muted-foreground">{listMode === "range" ? "Enter a start and an end address." : "Enter blocks to merge."}</p>}
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+          <div className="space-y-1.5">
+            <CardTitle className="flex items-center gap-2">
+              <Dices className="h-5 w-5" />
+              Unique local IPv6 prefix
+            </CardTitle>
+            <CardDescription>A random /48 block for a private IPv6 network (RFC 4193).</CardDescription>
+          </div>
+          <Button type="button" variant="outline" onClick={() => setUla(generateUlaPrefix())}>
+            Generate
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {ula ? (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <ValueRow label="Prefix" value={ula.prefix} />
+              <ValueRow label="Global ID" value={ula.globalId} />
+              <div className="space-y-1 md:col-span-2">
+                <Label className="text-xs text-muted-foreground">First /64 subnets</Label>
+                <div className="flex items-start gap-2">
+                  <ul className="min-w-0 flex-1 space-y-0.5 break-all rounded bg-muted p-2 font-mono text-sm" data-testid="value-First /64 subnets">
+                    {ula.subnets.map((subnet) => (
+                      <li key={subnet}>{subnet}</li>
+                    ))}
+                  </ul>
+                  <CopyButton value={ula.subnets.join("\n")} ariaLabel="Copy first /64 subnets" iconOnly />
+                </div>
+              </div>
+              <div className="md:col-span-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setInput(ula.prefix);
+                    inputRef.current?.focus();
+                  }}
+                >
+                  Use in calculator
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">No prefix yet. Each one uses 40 random bits from this device.</p>
+          )}
         </CardContent>
       </Card>
 

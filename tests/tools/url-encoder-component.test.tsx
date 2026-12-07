@@ -34,4 +34,42 @@ describe("UrlEncoder", () => {
     fireEvent.change(value, { target: { value: "two words" } });
     expect(screen.getByLabelText("Rebuilt URL")).toHaveValue("https://example.com/p?q=two%20words");
   });
+
+  const target = "https://example.com/path?a=1";
+  const safeLink = (url: string) =>
+    `https://nam12.safelinks.protection.outlook.com/?url=${encodeURIComponent(url)}&data=05%7C02%7C0&reserved=0`;
+  const openParse = (value: string) => {
+    render(<UrlEncoder />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Parse URL" }));
+    fireEvent.change(screen.getByLabelText("URL"), { target: { value } });
+  };
+
+  it("unwraps a Safe Link as plain text and parses the target on request", async () => {
+    openParse(safeLink(`https://www.google.com/url?q=${encodeURIComponent(target)}&sa=D`));
+    expect(await screen.findByTestId("unwrapped-target")).toHaveTextContent(target);
+    expect(screen.getByText("Microsoft Safe Links → Google redirect")).toBeInTheDocument();
+    expect(document.querySelector("a[href]")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Parse target" }));
+    expect(screen.getByLabelText("URL")).toHaveValue(target);
+  });
+
+  it("warns when the target is not an http link", async () => {
+    openParse(safeLink("javascript:alert(1)"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("not an http or https link");
+    expect(screen.getByTestId("unwrapped-target")).toHaveTextContent("javascript:alert(1)");
+    expect(document.querySelector("a[href]")).toBeNull();
+  });
+
+  it("says a Mimecast link needs the vendor server", async () => {
+    openParse("https://protect-us.mimecast.com/s/AbCdEf?domain=example.com");
+    expect(await screen.findByText("This Mimecast link needs the vendor's server to resolve.")).toBeInTheDocument();
+    expect(screen.queryByTestId("unwrapped-target")).toBeNull();
+  });
+
+  it("shows no unwrap rows for a plain URL", async () => {
+    openParse(target);
+    expect(await screen.findByLabelText("Rebuilt URL")).toBeInTheDocument();
+    expect(screen.queryByTestId("unwrapped-target")).toBeNull();
+  });
 });
