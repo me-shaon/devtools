@@ -137,6 +137,9 @@ describe("detectPastedContent", () => {
     expect(detectPastedContent("Authorization: Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==", ids)[0]).toEqual(header);
     expect(detectPastedContent("basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==", ids)[0]).toEqual(header);
     expect(detectPastedContent("SGVsbG8sIERldlRvb2xzIHVzZXJzIQ==", ids)[0]).toEqual({ toolId: "base64", label: "Base64", score: 60 });
+    // Plain text that starts with "Basic" is not a header.
+    expect(detectPastedContent("Basic authentication", ids)[0]?.label).not.toBe("a Basic auth header");
+    expect(detectPastedContent("Basic settings", ids)[0]?.label).not.toBe("a Basic auth header");
     expect(first("Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U")).not.toBe("base64");
     expect(first("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U")).toBe("jwt-decoder");
   });

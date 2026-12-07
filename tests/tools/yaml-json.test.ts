@@ -310,6 +310,7 @@ describe("XML", () => {
 
   it("uses the chosen indent and writes arrays as repeated elements", () => {
     expect(run('{"a":{"b":[1,2],"c":null}}', "json", "xml", { indent: 4 }).output).toBe(`${DECL}<a>\n    <b>1</b>\n    <b>2</b>\n    <c/>\n</a>\n`);
+    expect(run('{"a":{"b":[],"c":"x"}}', "json", "xml").output).toBe(`${DECL}<a>\n  <b/>\n  <c>x</c>\n</a>\n`);
   });
 
   it("wraps several top-level keys in <root> and adds a note", () => {

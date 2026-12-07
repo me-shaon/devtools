@@ -49,6 +49,15 @@ describe("checkPdfSignatures", () => {
     expect(signature.signingTime?.toISOString()).toBe("2026-12-07T12:00:00.000Z");
   });
 
+  it("binds attached content to the signed bytes", async () => {
+    // Both carry a valid CMS signature by the same signer. Only the first signs the SHA-1 digest of the PDF bytes.
+    const [sha1] = (await checkPdfSignatures(fixture("signed-sha1.pdf"))).signatures;
+    expect(sha1).toMatchObject({ status: "valid", digestMatches: true, signatureValid: true });
+    expect(sha1.notes).toContain("SHA-1 is weak. A forged signature is possible.");
+    const [forged] = (await checkPdfSignatures(fixture("signed-attached-forged.pdf"))).signatures;
+    expect(forged).toMatchObject({ status: "invalid", digestMatches: false, signatureValid: true });
+  });
+
   it("reports a change after signing", async () => {
     const [signature] = (await checkPdfSignatures(fixture("signed-then-changed.pdf"))).signatures;
     expect(signature).toMatchObject({ status: "changed", signatureValid: true, digestMatches: true, coversWholeDocument: false });
@@ -90,6 +99,19 @@ describe("checkPdfSignatures", () => {
     const broken = fromLatin1(text.replace("/ByteRange [0 874 9068 826]", "/ByteRange [0 870 9068 826]"));
     const [signature] = (await checkPdfSignatures(broken)).signatures;
     expect(signature).toMatchObject({ status: "invalid", error: "The signed byte ranges do not match the signature data." });
+  });
+
+  it("survives a huge /Name and many /ByteRange keys", async () => {
+    const bigName = fromLatin1(`%PDF-1.7\n1 0 obj << /ByteRange [0 10 20 5] /Name <${"41".repeat(300_000)}> >> endobj`);
+    const named = await checkPdfSignatures(bigName);
+    expect(named.error).toBeNull();
+    expect(named.signatures).toHaveLength(1);
+
+    const many = fromLatin1("%PDF-1.7\n" + "x".repeat(2_000_000) + Array.from({ length: 5000 }, (_, i) => `/ByteRange [0 ${i} 2 3]`).join(""));
+    const started = performance.now();
+    const result = await checkPdfSignatures(many);
+    expect(result.signatures).toHaveLength(100);
+    expect(performance.now() - started).toBeLessThan(3000);
   });
 
   it("rejects a file that is not a PDF", async () => {

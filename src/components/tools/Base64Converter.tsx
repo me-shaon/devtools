@@ -14,7 +14,7 @@ import { formatBytes } from "@/utils/hash";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { base32ToBytes, bytesToBase32 } from "@/utils/base32";
 import {
-  BASIC_AUTH_HEADER,
+  isBasicAuthHeader,
   base64ToBytes,
   buildBasicAuth,
   bytesToBase64,
@@ -247,7 +247,7 @@ export function Base64Converter() {
     : encoding ? Boolean(encodedOutput) : Boolean(decodedText);
   const authOutcome = encoding ? authEncoded : authDecoded;
   // Pasted or typed header text in the encoder: offer to decode it instead.
-  const headerInEncoder = encoding && !basicAuth && !encodedFile && BASIC_AUTH_HEADER.test(textToEncode.trim());
+  const headerInEncoder = encoding && !basicAuth && !encodedFile && isBasicAuthHeader(textToEncode.trim());
   const decodeHeader = () => {
     setBase64ToDecode(textToEncode.trim());
     setFormat("basic-auth");

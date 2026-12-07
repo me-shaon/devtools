@@ -120,6 +120,12 @@ describe("dockerRunToCompose", () => {
     expect(result.warnings).toContain("Skipped: docker pull nginx");
   });
 
+  it("reads --dns-opt and skips Windows-only value flags", () => {
+    const app = service("docker run --dns-opt ndots:2 --cpu-count 2 --io-maxiops 100 -p 80:80 nginx", "nginx");
+    expect(app).toMatchObject({ image: "nginx", dns_opt: ["ndots:2"], ports: ["80:80"] });
+    expect(app.command).toBeUndefined();
+  });
+
   it("maps resource, process, and security flags", () => {
     const app = service(
       [

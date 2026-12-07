@@ -114,6 +114,8 @@ const scalarText = (value: unknown) => (value === null || value === undefined ? 
 
 const writeElement = (name: string, value: unknown, pad: string, step: string, lines: string[]) => {
   if (Array.isArray(value)) {
+    // An empty list keeps its key as an empty element, so the key does not vanish.
+    if (value.length === 0) lines.push(`${pad}<${checkName(name)}/>`);
     for (const item of value) {
       // An array in an array keeps its level with an element that holds <item> children.
       if (Array.isArray(item)) writeElement(name, { item }, pad, step, lines);

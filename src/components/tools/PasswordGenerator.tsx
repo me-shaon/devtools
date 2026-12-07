@@ -26,6 +26,7 @@ const SCORE_TONE: Record<StrengthScore, { text: string; bg: string }> = {
 /** Analyzes a password with zxcvbn. The word lists load on first use. */
 function usePasswordStrength(password: string): { result: StrengthResult | null; loading: boolean } {
   const [state, setState] = useState<{ password: string; result: StrengthResult } | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!password) return;
@@ -36,6 +37,7 @@ function usePasswordStrength(password: string): { result: StrengthResult | null;
       })
       .catch(() => {
         // The strength check is optional. A failed chunk load leaves the meter empty.
+        if (!cancelled) setFailed(true);
       });
     return () => {
       cancelled = true;
@@ -44,7 +46,7 @@ function usePasswordStrength(password: string): { result: StrengthResult | null;
 
   if (!password) return { result: null, loading: false };
   // Keep the last result while the next one computes, so the meter does not flicker.
-  return { result: state?.result ?? null, loading: state === null };
+  return { result: state?.result ?? null, loading: state === null && !failed };
 }
 
 function StrengthMeter({ result, label }: { result: StrengthResult; label: string }) {

@@ -183,7 +183,7 @@ export interface BasicAuthCredentials {
 }
 
 // The shape lives in a tiny module so the paste detector in the main chunk does not pull in this file.
-export { BASIC_AUTH_HEADER } from './basic-auth-header';
+export { BASIC_AUTH_HEADER, isBasicAuthHeader } from './basic-auth-header';
 
 /** Quote a value for a POSIX shell: single quotes, with each ' written as '\''. */
 const shellQuote = (value: string) => `'${value.replace(/'/g, "'\\''")}'`;

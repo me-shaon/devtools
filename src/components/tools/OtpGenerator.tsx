@@ -117,7 +117,8 @@ export function OtpGenerator() {
   const step = type === "totp" ? Math.floor(seconds / period) : counter;
   const remaining = type === "totp" ? period - (seconds % period) : 0;
   // A key for the inputs of a result, so a stale result never shows for new inputs.
-  const key = bytes ? `${bytesToBase32(bytes)}|${algorithm}|${digits}|${type}|${step}` : "";
+  const baseKey = bytes ? `${bytesToBase32(bytes)}|${algorithm}|${digits}|${type}` : "";
+  const key = baseKey ? `${baseKey}|${step}` : "";
 
   useEffect(() => {
     if (!bytes) return;
@@ -179,7 +180,13 @@ export function OtpGenerator() {
     }
   }, [uri]);
 
-  const shown = codes && codes.key === key ? codes : null;
+  // At a rollover the new codes compute async. Show the previous "next" code meanwhile, so the code does not blank.
+  const shown =
+    codes && codes.key === key
+      ? codes
+      : codes && baseKey && codes.key === `${baseKey}|${step - 1}`
+        ? { code: codes.next, next: "", key }
+        : null;
   const matchText =
     candidate.length === 0
       ? ""

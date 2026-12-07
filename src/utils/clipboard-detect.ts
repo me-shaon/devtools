@@ -1,4 +1,4 @@
-import { BASIC_AUTH_HEADER } from "@/utils/basic-auth-header";
+import { isBasicAuthHeader } from "@/utils/basic-auth-header";
 import { looksLikeIban } from "@/utils/iban-mod97";
 import { failed, parseCidr } from "@/utils/ip-cidr";
 import { readJson } from "@/utils/json-repair";
@@ -117,7 +117,7 @@ export function detectPastedContent(raw: string, availableToolIds: ReadonlySet<s
   };
 
   if (single && isJwt(text)) add("jwt-decoder", "a JWT", 100);
-  if (single && BASIC_AUTH_HEADER.test(text)) add("base64", "a Basic auth header", 90);
+  if (single && isBasicAuthHeader(text)) add("base64", "a Basic auth header", 90);
   if (/-----BEGIN (CERTIFICATE|CERTIFICATE REQUEST)-----/.test(text)) add("certificate-decoder", "a certificate", 100);
   if (/-----BEGIN (OPENSSH PRIVATE KEY|PRIVATE KEY|PUBLIC KEY|RSA PRIVATE KEY|RSA PUBLIC KEY|EC PRIVATE KEY)-----/.test(text)) add("key-generator", "a key", 95);
   if (single && /^(ssh-rsa|ssh-ed25519|ecdsa-sha2-nistp(256|384|521)) AAAA[A-Za-z0-9+/]+=*( .*)?$/.test(text)) add("key-generator", "an SSH public key", 95);

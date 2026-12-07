@@ -317,7 +317,7 @@ const UNSUPPORTED_VALUE_FLAGS = new Set([
   "--cpu-rt-runtime", "--cpuset-mems", "--detach-keys", "--device-cgroup-rule", "--device-read-bps", "--device-read-iops",
   "--device-write-bps", "--device-write-iops", "--ip", "--ip6", "--kernel-memory",
   "--label-file", "--link", "--link-local-ip", "--memory-swappiness", "--volume-driver",
-  "--volumes-from", "--annotation",
+  "--volumes-from", "--annotation", "--cpu-count", "--cpu-percent", "--io-maxbandwidth", "--io-maxiops",
 ]);
 
 const SHORT_FLAGS: Record<string, string> = {
@@ -336,7 +336,7 @@ const SHORT_FLAGS: Record<string, string> = {
   c: "--cpu-shares",
 };
 
-const ALIASES: Record<string, string> = { "--net": "--network", "--net-alias": "--network-alias" };
+const ALIASES: Record<string, string> = { "--net": "--network", "--net-alias": "--network-alias", "--dns-opt": "--dns-option" };
 
 const KEY_ORDER = [
   "image", "container_name", "hostname", "domainname", "platform", "pull_policy", "entrypoint", "command", "user",

@@ -58,6 +58,10 @@ export interface SignatureField {
 }
 
 const UNREADABLE = "The signature data cannot be read.";
+const MAX_FIELDS = 100;
+const DICTIONARY_WINDOW = 4096;
+const MAX_NAME_BYTES = 1024;
+const SHA1_NOTE = "SHA-1 is weak. A forged signature is possible.";
 const BAD_RANGES = "The signed byte ranges do not match the signature data.";
 
 const OID = {
@@ -67,6 +71,7 @@ const OID = {
   signingTime: "1.2.840.113549.1.9.5",
   timeStampToken: "1.2.840.113549.1.9.16.2.14",
   tstInfo: "1.2.840.113549.1.9.16.1.4",
+  data: "1.2.840.113549.1.7.1",
   rsaEncryption: "1.2.840.113549.1.1.1",
   rsaPss: "1.2.840.113549.1.1.10",
   ecPublicKey: "1.2.840.10045.2.1",
@@ -133,13 +138,18 @@ export function findSignatureFields(bytes: Uint8Array): SignatureField[] {
     const key = byteRange.join(" ");
     if (seen.has(key)) continue;
     seen.add(key);
+    if (fields.length >= MAX_FIELDS) break;
     const at = match.index ?? 0;
-    const objStart = text.lastIndexOf(" obj", at);
-    const start = objStart >= 0 ? objStart : Math.max(0, at - 4096);
-    let end = text.indexOf("endobj", at);
-    if (end < 0) end = Math.min(text.length, at + 4096);
-    // Leave out the signature data: it is long and has no dictionary keys.
     const [, b, c] = byteRange;
+    // Search a bounded window on each side, skipping the signature data, so a crafted file cannot make the scan quadratic.
+    const back = b > 0 && b < at ? b : at;
+    const windowStart = Math.max(0, back - DICTIONARY_WINDOW);
+    const objStart = text.slice(windowStart, back).lastIndexOf(" obj");
+    const start = objStart >= 0 ? windowStart + objStart : Math.max(0, at - DICTIONARY_WINDOW);
+    const ahead = c > at && c < text.length ? c : at;
+    const endAt = text.slice(ahead, ahead + DICTIONARY_WINDOW).indexOf("endobj");
+    const end = endAt >= 0 ? ahead + endAt : Math.min(text.length, ahead + DICTIONARY_WINDOW);
+    // Leave out the signature data: it is long and has no dictionary keys.
     const dictionary = b > start && c < end ? text.slice(start, b) + text.slice(c, end) : text.slice(start, end);
     fields.push({ byteRange, dictionary });
   }
@@ -169,6 +179,7 @@ function derLength(bytes: Uint8Array): number {
   if (bytes.length < 2 || bytes[0] !== 0x30) throw new SignatureFailure(UNREADABLE, "unreadable");
   let length = bytes[1];
   let header = 2;
+  if (length === 0x80) throw new SignatureFailure("BER indefinite-length signatures are not supported here.", "unsupported");
   if (length & 0x80) {
     const size = length & 0x7f;
     if (size === 0 || size > 4 || bytes.length < 2 + size) throw new SignatureFailure(UNREADABLE, "unreadable");
@@ -237,6 +248,8 @@ function dictionaryString(dictionary: string, key: string): string | null {
     const digits = hex[1].replace(/\s/g, "");
     bytes = (digits.match(/.{1,2}/g) ?? []).map((pair) => parseInt(pair.padEnd(2, "0"), 16));
   }
+  // Names and dates are short. A cap keeps a huge crafted value from overflowing the call stack.
+  bytes = bytes.slice(0, MAX_NAME_BYTES);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(Uint8Array.from(bytes.slice(2)));
   return String.fromCharCode(...bytes);
 }
@@ -452,7 +465,7 @@ async function checkSignature(bytes: Uint8Array, field: SignatureField, index: n
     const signed = concatRanges(bytes, field.byteRange);
     const plan = planVerify(signatureAlgorithm, body(der, signatureValue), signerCert, digestHash);
     result.algorithm = plan.label;
-    if (digestHash === "SHA-1" || plan.hash === "SHA-1") result.notes.push("SHA-1 is weak. A forged signature is possible.");
+    if (digestHash === "SHA-1" || plan.hash === "SHA-1") result.notes.push(SHA1_NOTE);
 
     // A document timestamp signs a TSTInfo. Its message imprint holds the digest of the signed bytes.
     const eContent = encap.children.find((child) => isContext(child, 0))?.children[0];
@@ -465,6 +478,12 @@ async function checkSignature(bytes: Uint8Array, field: SignatureField, index: n
         const expected = imprint?.children[1] ? body(content, imprint.children[1]) : new Uint8Array();
         if (!equalBytes(await digest(imprintHash, signed), expected)) result.digestMatches = false;
         result.notes.push("This is a document timestamp.");
+      } else if (encap.children[0]?.value === OID.data) {
+        // adbe.pkcs7.sha1 signs the SHA-1 digest of the signed bytes. Other content does not bind the PDF.
+        if (!equalBytes(await digest("SHA-1", signed), content)) result.digestMatches = false;
+        if (!result.notes.includes(SHA1_NOTE)) result.notes.push(SHA1_NOTE);
+      } else {
+        throw new SignatureFailure("This signature format is not supported here.", "unsupported");
       }
     }
 

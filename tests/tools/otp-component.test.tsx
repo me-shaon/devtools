@@ -29,7 +29,9 @@ describe("OtpGenerator", () => {
     act(() => {
       vi.advanceTimersByTime(1000);
     });
-    await waitFor(() => expect(currentCode()).toHaveTextContent("37359152"));
+    // The previous "next" code shows at once, so the code never blanks at a rollover.
+    expect(currentCode()).toHaveTextContent("37359152");
+    await waitFor(() => expect(screen.getByText(/s left/)).toHaveTextContent(/Next \d{8}$/));
   });
 
   it("fills the fields from a pasted otpauth URI", async () => {
