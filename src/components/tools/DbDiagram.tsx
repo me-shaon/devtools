@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyNodeChanges,
   Background,
@@ -12,13 +12,13 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { BookOpen, FileUp, LayoutGrid, Moon, Plus, Sun, X } from "lucide-react";
-import { useDialogFocus } from "@/components/app/useDialogFocus";
+import { BookOpen, FileUp, LayoutGrid, Moon, Plus, Sun } from "lucide-react";
 import { CopyButton } from "@/components/tools/CopyButton";
 import { DbmlReference } from "@/components/tools/db-diagram/DbmlReference";
 import { Inspector, type Selection } from "@/components/tools/db-diagram/Inspector";
 import { RelationEdge, type RelationEdgeType } from "@/components/tools/db-diagram/RelationEdge";
 import { TableNode, type TableNodeType } from "@/components/tools/db-diagram/TableNode";
+import { ToolDialog } from "@/components/tools/ToolDialog";
 import { ToolFaqSection, type ToolFaqItem } from "@/components/tools/ToolFaq";
 import { CodeTextarea, EditorPane, PaneEmpty, ToolWorkspace } from "@/components/tools/ToolWorkspace";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -219,28 +219,6 @@ function ExportDialog({ schema, model, layout, onClose }: { schema: string; mode
         </button>
       </div>
     </ToolDialog>
-  );
-}
-
-function ToolDialog({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
-  const dialog = useDialogFocus(true, onClose);
-  return (
-    <div className="modal-backdrop fixed inset-0 z-[75] flex items-center justify-center p-4 sm:p-6" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div ref={dialog} role="dialog" aria-modal="true" aria-label={title} className="modal-surface db-dialog" data-wide={wide || undefined}>
-        <div className="modal-header flex items-center justify-between gap-4">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <button
-            type="button"
-            aria-label={`Close ${title.toLowerCase()}`}
-            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            onClick={onClose}
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="modal-body db-dialog-body">{children}</div>
-      </div>
-    </div>
   );
 }
 
