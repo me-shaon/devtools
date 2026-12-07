@@ -97,4 +97,54 @@ describe("Base64Converter", () => {
     await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
     expect(saveFile.mock.calls[0][1]).toBe("decoded.txt");
   });
+
+  it("builds a Basic auth header from a user name and password", async () => {
+    render(<Base64Converter />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Basic auth" }));
+    expect(screen.queryByRole("switch", { name: /URL-safe/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Open file/ })).toBeNull();
+    const password = screen.getByLabelText("Password");
+    expect(password).toHaveAttribute("type", "password");
+    fireEvent.change(screen.getByLabelText("User name"), { target: { value: "Aladdin" } });
+    fireEvent.change(password, { target: { value: "open sesame" } });
+    expect(await screen.findByText("Authorization: Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==")).toBeInTheDocument();
+    expect(screen.getByText("QWxhZGRpbjpvcGVuIHNlc2FtZQ==")).toBeInTheDocument();
+    expect(screen.getByText("-u 'Aladdin:open sesame'")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+    fireEvent.change(screen.getByLabelText("User name"), { target: { value: "a:b" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("The user name cannot contain a colon (RFC 7617).");
+    expect(screen.queryByText(/Authorization: Basic/)).toBeNull();
+  });
+
+  it("decodes a Basic auth header and swaps it back into the form", async () => {
+    render(<Base64Converter />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Decode" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Basic auth" }));
+    expect(screen.queryByRole("button", { name: /Save as file/ })).toBeNull();
+    const box = await screen.findByPlaceholderText(/Paste an Authorization header/);
+    fireEvent.change(box, { target: { value: "Authorization: Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==" } });
+    expect(await screen.findByText("Aladdin")).toBeInTheDocument();
+    expect(screen.getByText("open sesame")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Swap" }));
+    expect(screen.getByLabelText("User name")).toHaveValue("Aladdin");
+    expect(screen.getByLabelText("Password")).toHaveValue("open sesame");
+    fireEvent.click(screen.getByRole("button", { name: "Swap" }));
+    expect(screen.getByPlaceholderText(/Paste an Authorization header/)).toHaveValue("Authorization: Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==");
+    fireEvent.change(screen.getByPlaceholderText(/Paste an Authorization header/), { target: { value: "aGVsbG8=" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("The decoded value has no colon.");
+    expect(screen.queryByText("Aladdin")).toBeNull();
+  });
+
+  it("offers to decode a Basic auth header typed into the encoder", async () => {
+    render(<Base64Converter />);
+    const box = screen.getByPlaceholderText("Enter text to encode to Base64...");
+    fireEvent.change(box, { target: { value: "hello world" } });
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.change(box, { target: { value: "Authorization: Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==" } });
+    expect(screen.getByRole("status")).toHaveTextContent("This looks like a Basic auth header.");
+    fireEvent.click(screen.getByRole("button", { name: "Decode it" }));
+    expect(screen.getByRole("tab", { name: "Basic auth" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Aladdin")).toBeInTheDocument();
+  });
 });

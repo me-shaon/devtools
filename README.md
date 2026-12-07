@@ -107,7 +107,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 
 ### Converters
 
-- **Base64** - Encode and decode Base64 and Base32 text, files, and data URIs, with a URL-safe mode
+- **Base64** - Encode and decode Base64 and Base32 text, files, and data URIs, with a URL-safe mode. Build and decode HTTP Basic auth headers
 - **Case Converter** - Convert names to camelCase, snake_case, kebab-case, and 8 more cases live, one name per line, and make URL slugs
 - **Number Base** - See a number in binary, octal, decimal, hex, any base to 36, and Roman numerals as you type, with two's complement views, integer expressions, and a clickable bit grid
 - **Markdown** - Live preview of GitHub Flavored Markdown with tables, task lists, and inline HTML. Remote images load only when you allow them. Copy the sanitized HTML

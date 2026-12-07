@@ -124,6 +124,15 @@ describe("detectPastedContent", () => {
     expect(first("4111111111111111")).toBeUndefined();
   });
 
+  it("sends a Basic auth header to the Base64 tool", () => {
+    const header = { toolId: "base64", label: "a Basic auth header", score: 90 };
+    expect(detectPastedContent("Authorization: Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==", ids)[0]).toEqual(header);
+    expect(detectPastedContent("basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==", ids)[0]).toEqual(header);
+    expect(detectPastedContent("SGVsbG8sIERldlRvb2xzIHVzZXJzIQ==", ids)[0]).toEqual({ toolId: "base64", label: "Base64", score: 60 });
+    expect(first("Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U")).not.toBe("base64");
+    expect(first("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U")).toBe("jwt-decoder");
+  });
+
   it("only suggests tools that exist", () => {
     expect(detectPastedContent("curl https://example.com", new Set(["json-viewer"]))).toEqual([]);
   });
