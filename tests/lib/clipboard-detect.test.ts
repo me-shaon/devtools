@@ -91,6 +91,16 @@ describe("detectPastedContent", () => {
     expect(first("abcdefghijklmnopqrst")).toBeUndefined();
   });
 
+  it("sends a docker run command to Docker Run to Compose", () => {
+    expect(detectPastedContent("docker run -d -p 8080:80 nginx", ids)).toEqual([{ toolId: "docker-compose", label: "a docker run command", score: 95 }]);
+    expect(first("sudo docker container run redis")).toBe("docker-compose");
+    expect(first("podman run --rm alpine sh")).toBe("docker-compose");
+    expect(first("docker run \\\n  --name web \\\n  nginx")).toBe("docker-compose");
+    expect(first("docker run curlimages/curl curl https://example.com")).toBe("docker-compose");
+    expect(first("curl https://example.com && docker run nginx")).toBe("curl-to-code");
+    expect(first("docker ps -a")).toBeUndefined();
+  });
+
   it("sends a user agent to the User-Agent Parser", () => {
     const chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     expect(detectPastedContent(chrome, ids)).toEqual([{ toolId: "user-agent", label: "a user agent", score: 70 }]);
