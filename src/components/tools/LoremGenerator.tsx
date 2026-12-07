@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Image as ImageIcon, RefreshCw, Type } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToolFaqSection, type ToolFaqItem } from "@/components/tools/ToolFaq";
 import { CopyButton } from "@/components/tools/CopyButton";
 import { CodeTextarea, EditorPane, ToolWorkspace } from "@/components/tools/ToolWorkspace";
+import { PlaceholderImage, type PlaceholderForm } from "@/components/tools/PlaceholderImage";
 import { MAX_COUNT, formatItems, generateItems, type LoremFormat, type LoremKind } from "@/utils/lorem";
 
 const FAQ_ITEMS: ToolFaqItem[] = [
@@ -28,6 +29,14 @@ const FAQ_ITEMS: ToolFaqItem[] = [
   {
     q: "What does Regenerate do?",
     a: "It makes a new random list with the same options. The list also changes when you change an option.",
+  },
+  {
+    q: "How do I make a placeholder image?",
+    a: "Select Image. Set the size, colors, and text. Copy the SVG or the data URI, or download an SVG or PNG file. Empty text shows the size, such as `1200 × 630`.",
+  },
+  {
+    q: "Does the image load a font?",
+    a: "No. The SVG uses the system font of the device that shows it, so the text can look a little different on each system. The PNG uses the font of your device.",
   },
 ];
 
@@ -58,7 +67,11 @@ const parseCount = (text: string, fallback: number) => {
   return Number.isNaN(value) ? fallback : Math.min(Math.max(value, 1), MAX_COUNT);
 };
 
+type Mode = "text" | "image";
+
 export function LoremGenerator() {
+  const [mode, setMode] = useState<Mode>("text");
+  const [placeholder, setPlaceholder] = useState<PlaceholderForm>();
   const [kind, setKind] = useState<LoremKind>("paragraphs");
   const [countText, setCountText] = useState<Record<LoremKind, string>>(
     () => Object.fromEntries(Object.entries(DEFAULT_COUNTS).map(([k, v]) => [k, String(v)])) as Record<LoremKind, string>,
@@ -79,12 +92,32 @@ export function LoremGenerator() {
 
   const setCount = (value: string) => setCountText((current) => ({ ...current, [kind]: value }));
   const label = KIND_LABELS[kind];
+  const help = <ToolFaqSection items={FAQ_ITEMS} />;
+
+  const modeSwitch = (
+    <div className="layout-switch" role="group" aria-label="Mode">
+      <button type="button" aria-pressed={mode === "text"} onClick={() => setMode("text")}>
+        <Type size={14} aria-hidden="true" />
+        Text
+      </button>
+      <button type="button" aria-pressed={mode === "image"} onClick={() => setMode("image")}>
+        <ImageIcon size={14} aria-hidden="true" />
+        Image
+      </button>
+    </div>
+  );
+
+  if (mode === "image") {
+    return <PlaceholderImage form={placeholder} onChange={setPlaceholder} modeSwitch={modeSwitch} help={help} />;
+  }
 
   return (
     <ToolWorkspace
       id="lorem-generator"
+      wrapToolbar
       toolbar={
         <>
+          {modeSwitch}
           <Tabs value={kind} onValueChange={(v) => setKind(v as LoremKind)}>
             <TabsList aria-label="Content">
               {(Object.keys(KIND_LABELS) as LoremKind[]).map((k) => (
@@ -144,7 +177,7 @@ export function LoremGenerator() {
           <span>{output.length.toLocaleString()} characters</span>
         </>
       }
-      help={<ToolFaqSection items={FAQ_ITEMS} />}
+      help={help}
     />
   );
 }
