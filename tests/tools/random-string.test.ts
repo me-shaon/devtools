@@ -7,7 +7,10 @@ import {
   bytesToHex,
   entropyBits,
   entropyForOptions,
+  generateMacAddress,
   generateRandomStrings,
+  macRandomBits,
+  normalizeMacPrefix,
   randomFromAlphabet,
   validateAlphabet,
 } from "@/utils/random-string";
@@ -142,5 +145,54 @@ describe("generateRandomStrings", () => {
   it("makes Base64URL tokens from random bytes", () => {
     const [token] = generateRandomStrings({ mode: "base64url", length: 32, count: 1 });
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+});
+
+describe("MAC addresses", () => {
+  const constant = (value: number) => (bytes: Uint8Array) => bytes.fill(value);
+  const base = { prefix: "", separator: ":", uppercase: false, unicast: true, local: true } as const;
+
+  it("clears the I/G bit and sets the U/L bit when there is no prefix", () => {
+    expect(generateMacAddress(base, constant(0xff))).toBe("fe:ff:ff:ff:ff:ff");
+    expect(generateMacAddress({ ...base, local: false }, constant(0x00))).toBe("00:00:00:00:00:00");
+    expect(generateMacAddress({ ...base, unicast: false, local: false }, constant(0x00))).toBe("01:00:00:00:00:00");
+    expect(generateMacAddress({ ...base, unicast: false, local: false }, constant(0xff))).toBe("fd:ff:ff:ff:ff:ff");
+  });
+
+  it("keeps the prefix bytes and fills the rest", () => {
+    for (let i = 0; i < 20; i++) {
+      const mac = generateMacAddress({ ...base, prefix: "00:1A:2B", separator: "-", uppercase: true });
+      expect(mac).toMatch(/^00-1A-2B(-[0-9A-F]{2}){3}$/);
+    }
+    // The prefix sets the bits, so the switches do not change the first byte.
+    expect(generateMacAddress({ ...base, prefix: "01", local: false }, constant(0))).toBe("01:00:00:00:00:00");
+  });
+
+  it("formats with a dot or no separator", () => {
+    expect(generateMacAddress({ ...base, separator: "." })).toMatch(/^[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}$/);
+    expect(generateMacAddress({ ...base, separator: "", prefix: "001a2b" }, constant(0xab))).toBe("001a2bababab");
+  });
+
+  it("normalizes prefixes in common forms", () => {
+    expect(normalizeMacPrefix("")).toEqual({ bytes: [] });
+    expect(normalizeMacPrefix("00:1A:2B")).toEqual({ bytes: [0x00, 0x1a, 0x2b] });
+    expect(normalizeMacPrefix("001a2b")).toEqual({ bytes: [0x00, 0x1a, 0x2b] });
+    expect(normalizeMacPrefix(" 00-1a ")).toEqual({ bytes: [0x00, 0x1a] });
+    expect(normalizeMacPrefix("001a.2b")).toEqual({ bytes: [0x00, 0x1a, 0x2b] });
+  });
+
+  it("rejects invalid prefixes", () => {
+    expect(normalizeMacPrefix("zz").error).toBeTruthy();
+    expect(normalizeMacPrefix("0").error).toBeTruthy();
+    expect(normalizeMacPrefix("00:11:22:33:44:55").error).toBeTruthy();
+    expect(() => generateMacAddress({ ...base, prefix: "zz" })).toThrow();
+  });
+
+  it("counts the random bits", () => {
+    expect(macRandomBits(0)).toBe(46);
+    expect(macRandomBits(3)).toBe(24);
+    expect(entropyForOptions({ mode: "mac", length: 6 })).toBe(46);
+    const [mac] = generateRandomStrings({ mode: "mac", length: 6, count: 1 });
+    expect(mac).toMatch(/^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/);
   });
 });

@@ -92,7 +92,7 @@ export const ALL_TOOLS = [
   { icon: Quote, name: "Lorem Ipsum", id: "lorem-generator", category: "Generators", keywords: ["lorem", "placeholder", "dummy text", "fake data", "name", "email", "url"] },
   { icon: Barcode, name: "QR Generator", id: "qr-generator", category: "Generators", keywords: ["qr", "qrcode", "barcode", "wifi", "vcard"] },
   { icon: KeyRound, name: "Bcrypt Generator", id: "bcrypt-generator", category: "Generators", keywords: ["bcrypt", "hash", "password"] },
-  { icon: Dices, name: "Random String", id: "random-string", category: "Generators", keywords: ["nanoid", "nano id", "token", "random", "id"] },
+  { icon: Dices, name: "Random String", id: "random-string", category: "Generators", keywords: ["nanoid", "nano id", "token", "random", "id", "mac address", "mac generator", "hardware address", "ethernet"] },
   { icon: KeySquare, name: "Key Pair Generator", id: "key-generator", category: "Generators", keywords: ["rsa", "ecdsa", "ed25519", "ssh-keygen", "ssh key", "pem", "jwk", "keypair", "public key", "private key", "openssh", "fingerprint", "jwks"] },
   { icon: Smartphone, name: "OTP Generator", id: "otp-generator", category: "Generators", keywords: ["otp", "totp", "hotp", "2fa", "two-factor", "mfa", "authenticator", "google authenticator", "otpauth", "rfc 6238", "rfc 4226"] },
   { icon: RefreshCw, name: "Base64", id: "base64", category: "Converters", keywords: ["b64", "encode", "decode", "data uri", "base32", "totp"] },

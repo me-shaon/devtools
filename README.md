@@ -101,7 +101,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 - **Lorem Ipsum** - Generate placeholder text and fake names, emails, URLs, and titles as text or a JSON array
 - **QR Generator** - Make QR codes for text, Wi-Fi, contacts, email, phone, SMS, locations and events, with an optional logo, and save them as PNG or SVG
 - **Bcrypt Generator** - Generate bcrypt hashes locally
-- **Random String** - Generate Nano IDs, hex and Base64URL tokens, and strings from a custom alphabet
+- **Random String** - Generate Nano IDs, hex and Base64URL tokens, strings from a custom alphabet, and MAC addresses
 - **Key Pair Generator** - Generate RSA, ECDSA, and Ed25519 key pairs as PEM, JWK, and OpenSSH keys with fingerprints, or convert a key you paste
 - **OTP Generator** - Generate and check TOTP and HOTP codes from a Base32 secret or an otpauth:// URI, with a QR code for authenticator apps
 
