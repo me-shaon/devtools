@@ -96,7 +96,10 @@ export function KeycodeInfo() {
             <span className="text-sm text-muted-foreground">{hint}</span>
           </>
         ) : (
-          <span className={focused ? "text-lg font-medium" : "text-lg text-muted-foreground"}>{hint}</span>
+          <>
+            <span className={focused ? "text-lg font-medium" : "text-lg text-muted-foreground"}>{hint}</span>
+            <span className="text-sm text-muted-foreground">You see its key, code, key code, location, and modifiers.</span>
+          </>
         )}
       </div>
 
