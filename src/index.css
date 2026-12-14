@@ -731,6 +731,13 @@ code, pre, kbd, samp, .font-mono { font-family: var(--font-code); font-feature-s
 .proto-fields .proto-value > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .proto-fields .proto-value > span { display: block; }
 .proto-fields .format-select { font-family: var(--font-code); }
+.pgp-form { display: flex; flex-direction: column; gap: 12px; min-height: 100%; padding: 12px 16px 16px; }
+.pgp-field { display: flex; flex-direction: column; gap: 4px; }
+.pgp-field > label { font-size: 12px; font-weight: 500; color: hsl(var(--muted-foreground)); }
+.pgp-grow { flex: 1; }
+.pgp-textarea { width: 100%; min-height: 76px; resize: vertical; padding: 6px 8px; border: 1px solid hsl(var(--input)); border-radius: 5px; background: transparent; color: hsl(var(--foreground)); font: 12px/18px var(--font-code); word-break: break-all; }
+.pgp-grow .pgp-textarea { flex: 1; min-height: 140px; }
+.pgp-textarea::placeholder { color: hsl(var(--muted-foreground)); font-family: var(--font-ui); }
 /* Recipe: operations and steps side by side, stacked when the pane is narrow. */
 .recipe-builder { container-type: size; height: 100%; }
 .recipe-builder-grid { height: 100%; display: grid; grid-template-columns: minmax(170px, 34%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }

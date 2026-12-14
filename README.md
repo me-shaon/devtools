@@ -1,6 +1,6 @@
 # DevTools
 
-A desktop workspace with 78 developer utilities for macOS, Windows, and Linux. Format JSON, inspect tokens and certificates, convert data, generate code, and prepare text and images for AI workflows with local processing.
+A desktop workspace with 79 developer utilities for macOS, Windows, and Linux. Format JSON, inspect tokens and certificates, convert data, generate code, and prepare text and images for AI workflows with local processing.
 
 ![DevTools — everyday developer tools in one free, offline app for macOS, Windows, and Linux. Your data never leaves your computer.](assets/readme-banner.jpg)
 
@@ -175,6 +175,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 - **chmod Calculator** - Set file permissions with checkboxes, octal, or `rwx` text, apply expressions such as `u+x`, and see the chmod commands, a plain-English summary, and umask defaults
 - **Checksum** - Calculate six common CRC variants from text, hex bytes, or a file, validate or append Luhn check digits, and validate IBANs
 - **Text Encryption** - Encrypt and decrypt text with a password using AES-256-GCM, or in the `openssl enc` format. Raw key mode takes a hex key and IV for AES (CBC, CTR, GCM, ECB), ChaCha20, ChaCha20-Poly1305, XChaCha20-Poly1305, DES, 3DES and RC4
+- **PGP Tools** - Generate OpenPGP keys, then encrypt, decrypt, sign and verify text offline. See the user IDs, fingerprint and subkeys of a key. Works with GnuPG. There is no keyserver lookup
 - **Hex Viewer** - View a file or text as an `xxd`-style hex dump with offsets and an ASCII column. Search for hex or text, go to an offset, and read the selected bytes as integers. Paste an `xxd`, `hexdump -C`, or `od` dump to get the bytes back
 - **File Inspector** - Find the real type of a file from its magic bytes and see when the name does not match. Find files embedded inside it, list ASCII and UTF-16 strings, and see an entropy graph, the SHA-256, and the header bytes
 - **Classic Ciphers** - Encrypt and decrypt ROT13, ROT47, Caesar, Vigenère, Atbash, Affine, rail fence and repeating-key XOR. Brute force Caesar, Affine and single-byte XOR keys, ranked by how much the result looks like English
@@ -277,3 +278,7 @@ The [brand asset guide](assets/brand/README.md) includes SVG and PNG logos, desk
 ## License
 
 MIT
+
+### Third-party licenses
+
+PGP Tools uses [OpenPGP.js](https://github.com/openpgpjs/openpgpjs) 6.3.3, copyright Recurity Labs GmbH, Proton AG and the OpenPGP.js contributors. It is licensed under the GNU Lesser General Public License 3.0 or later. The app ships the library unmodified as a separate file and loads it only when PGP Tools opens.
