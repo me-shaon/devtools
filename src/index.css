@@ -727,3 +727,16 @@ code, pre, kbd, samp, .font-mono { font-family: var(--font-code); font-feature-s
 .format-select { height: 24px; padding: 0 22px 0 6px; border: 1px solid hsl(var(--input)); border-radius: 5px; background-color: transparent; color: hsl(var(--foreground)); font-size: 12px; }
 .format-select option { background: var(--surface-editor); }
 .classic-fields > .indent-control:first-child { padding-left: 0; border-left: 0; }
+/* Charset Converter: hex and read-back text stacked in the output pane, and the list of fixes. */
+.charset-select { max-width: 220px; }
+.charset-output { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.charset-block { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.charset-block + .charset-block { border-top: 1px solid hsl(var(--border) / .5); }
+.charset-block-header { display: flex; align-items: center; justify-content: space-between; min-height: 30px; padding: 2px 10px 0 16px; font-size: 12px; color: hsl(var(--muted-foreground)); }
+.charset-block .code-textarea { padding-top: 4px; }
+.charset-fixes { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.charset-fixes button { width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid hsl(var(--border)); border-radius: 6px; text-align: left; }
+.charset-fixes button:hover { background: hsl(var(--accent)); }
+.charset-fixes li:first-child button { border-color: hsl(var(--primary) / .6); }
+.charset-fix-text { font: 13px/20px var(--font-code); color: hsl(var(--foreground)); white-space: pre-wrap; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.charset-fix-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: hsl(var(--muted-foreground)); }
