@@ -183,12 +183,21 @@ export function Compression() {
           return;
         }
         const result = await decompress(input, readFormat);
-        const archive = detectArchive(result.bytes) ? await listArchive(result.bytes) : undefined;
+        // A damaged archive inside must not hide the bytes that did decompress.
+        let archive: Awaited<ReturnType<typeof listArchive>> | undefined;
+        let archiveProblem = "";
+        if (detectArchive(result.bytes)) {
+          try {
+            archive = await listArchive(result.bytes);
+          } catch (err) {
+            archiveProblem = ` The file list could not be read. ${(err as Error).message}`;
+          }
+        }
         if (!current) return;
         const label = FORMAT_LABELS[result.format];
         const verb = readFormat !== "auto" ? "Read as" : result.format === "deflate-raw" ? "No header found. Read as" : "Detected";
         const stored = result.format === "gzip" ? gzipOriginalName(input) : undefined;
-        const holds = archive ? ` It holds a ${ARCHIVE_LABELS[archive.kind]} archive.` : stored ? ` Original name: ${stored}.` : "";
+        const holds = archive ? ` It holds a ${ARCHIVE_LABELS[archive.kind]} archive.` : archiveProblem || (stored ? ` Original name: ${stored}.` : "");
         setDecompressed({
           input,
           output: result.bytes,
@@ -305,6 +314,12 @@ export function Compression() {
     }
   };
 
+  // The two directions share the "Other" format. A decompress-only format must not reach Compress.
+  const pickMode = (next: Mode) => {
+    if (next === "compress" && writeTab === "other" && !canCompress(otherFormat)) setOtherFormat("brotli");
+    setMode(next);
+  };
+
   const pickWriteTab = (tab: FormatTab) => {
     if (tab === "other" && !canCompress(otherFormat)) setOtherFormat("brotli");
     setWriteTab(tab);
@@ -358,7 +373,7 @@ export function Compression() {
       wrapToolbar
       toolbar={
         <>
-          <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)}>
+          <Tabs value={mode} onValueChange={(v) => pickMode(v as Mode)}>
             <TabsList aria-label="Direction">
               <TabsTrigger value="decompress">Decompress</TabsTrigger>
               <TabsTrigger value="compress" disabled={decompressOnlyPicked} title={decompressOnlyPicked ? `${OTHER_LABELS[otherFormat]} is decompress only` : undefined}>

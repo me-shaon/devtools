@@ -105,6 +105,34 @@ describe("Compression", () => {
     expect(screen.getByRole("tab", { name: "Compress" })).toBeDisabled();
   });
 
+  it("does not carry a decompress-only format into Compress", async () => {
+    render(<Compression />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Compress" }));
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Other" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Decompress" }));
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Other" }));
+    fireEvent.change(await screen.findByLabelText("Other format"), { target: { value: "bzip2" } });
+    // Auto turns the Compress tab on again while bzip2 is still the stored format.
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Auto" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Compress" }));
+    expect(await screen.findByLabelText("Other format")).toHaveValue("brotli");
+    fireEvent.change(screen.getByLabelText("Text"), { target: { value: "brotli ".repeat(20) } });
+    await waitFor(() => expect(String((screen.getByLabelText("Base64") as HTMLTextAreaElement).value)).not.toBe(""));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the decompressed bytes when the archive inside is damaged", async () => {
+    render(<Compression />);
+    // A ZIP signature with nothing valid after it.
+    const damaged = gzipSync(Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xff, 0xff, 0xff, 0xff])).toString("base64");
+    fireEvent.change(screen.getByLabelText("Compressed"), { target: { value: damaged } });
+    await waitFor(() => expect(screen.getByLabelText("Hex")).toHaveValue("50 4b 03 04 ff ff ff ff"));
+    expect(screen.getByRole("status")).toHaveTextContent("The file list could not be read.");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save file" }));
+    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
+  });
+
   it("detects bzip2 from its magic bytes", async () => {
     render(<Compression />);
     // printf 'hello hello hello\n' | bzip2 -c | base64

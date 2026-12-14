@@ -353,16 +353,15 @@ export function detectArchive(bytes: Uint8Array): ArchiveKind | null {
 }
 
 /**
- * Lists the files and folders in a ZIP or TAR archive.
- * @throws OutputTooLargeError when the files add up to more than maxBytes, or Error when the archive is corrupt
+ * Lists the files and folders in a ZIP or TAR archive. Listing extracts nothing, so the total size
+ * has no limit. A ZIP entry larger than maxBytes throws when its data is asked for.
+ * @throws Error when the archive is corrupt
  */
 export async function listArchive(bytes: Uint8Array, maxBytes = MAX_OUTPUT_BYTES): Promise<{ kind: ArchiveKind; entries: ArchiveEntry[] }> {
   const kind = detectArchive(bytes);
   if (!kind) throw new Error("The data is not a ZIP or TAR archive.");
   const { readTar, readZip } = await import("@/utils/archive");
   const entries = kind === "zip" ? readZip(bytes, maxBytes) : readTar(bytes);
-  const total = entries.reduce((sum, entry) => sum + entry.size, 0);
-  if (total > maxBytes) throw new OutputTooLargeError(maxBytes);
   return { kind, entries };
 }
 

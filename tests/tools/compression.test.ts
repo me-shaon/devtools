@@ -262,6 +262,15 @@ describe("ZIP and TAR", () => {
     expect(decodeUtf8(entries[2].data())).toBe("tea\n");
   });
 
+  it("lists an archive whose files add up to more than the limit", async () => {
+    // Listing extracts nothing. Only a ZIP entry that is itself over the limit cannot be extracted.
+    const listing = await listArchive(zip, 11);
+    expect(listing.entries).toHaveLength(3);
+    expect(decodeUtf8(listing.entries[2].data())).toBe("first file\n");
+    expect(() => listing.entries[1].data()).toThrow(/too large to extract/);
+    expect((await listArchive(tar, 20)).entries).toHaveLength(3);
+  });
+
   it("reads the modified time from a TAR header", async () => {
     const { entries } = await listArchive(tar);
     expect(entries[2].modified).toBeInstanceOf(Date);
@@ -273,7 +282,6 @@ describe("ZIP and TAR", () => {
     await expect(listArchive(damaged)).rejects.toThrow(/damaged header/);
     await expect(listArchive(tar.subarray(0, 600))).rejects.toThrow(/cut short/);
     await expect(listArchive(zip.subarray(0, 120))).rejects.toThrow(/damaged or cut short/);
-    await expect(listArchive(tar, 20)).rejects.toBeInstanceOf(OutputTooLargeError);
     await expect(listArchive(fromBase64(CLI_FIXTURES.zstd))).rejects.toThrow(/not a ZIP or TAR/);
   });
 });
