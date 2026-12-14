@@ -116,7 +116,7 @@ export const ALL_TOOLS = [
   { icon: ListTree, name: "HTTP Status Codes", id: "http-status", category: "Network", keywords: ["http status", "status code", "404", "500", "502", "response code", "rest", "error code", "rfc 9110"] },
   { icon: FileType, name: "MIME Types", id: "mime-types", category: "Network", keywords: ["mime", "content-type", "media type", "file extension", "mimetype", "content type header", "magic bytes"] },
   { icon: MonitorSmartphone, name: "User-Agent Parser", id: "user-agent", category: "Network", keywords: ["user agent", "ua", "browser", "os", "device", "bot", "crawler", "user-agent string"] },
-  { icon: Clock, name: "Timestamp", id: "timestamp", category: "Time & Date", keywords: ["unix", "epoch", "date", "time", "milliseconds", "iso 8601", "time zone", "utc"] },
+  { icon: Clock, name: "Timestamp", id: "timestamp", category: "Time & Date", keywords: ["unix", "epoch", "date", "time", "milliseconds", "iso 8601", "time zone", "utc", "filetime", "ldap", "active directory", "webkit time", "chrome time", "cocoa", "core data", "objectid", "mongodb", "snowflake", "discord id"] },
   { icon: Calculator, name: "Date Difference", id: "date-difference", category: "Time & Date", keywords: ["days", "between", "duration"] },
   { icon: Scan, name: "Cron Calculator", id: "cron-calculator", category: "Time & Date", keywords: ["cron", "crontab", "schedule", "builder", "quartz"] },
   { icon: CalendarCog, name: "Date Format Translator", id: "date-format", category: "Time & Date", keywords: ["strftime", "golang time format", "go layout", "simpledateformat", "datetimeformatter", "moment format", "dayjs", "date-fns", "php date", "dotnet", "date format"] },

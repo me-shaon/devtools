@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TimestampConverter } from "@/components/tools/TimestampConverter";
 
@@ -12,6 +12,8 @@ const typeInput = (value: string) => {
 };
 
 const rowValue = (label: string) => screen.getByText(label).closest("div")?.querySelector("dd")?.textContent;
+const epochRow = (label: string) =>
+  within(screen.getByRole("region", { name: "Other epochs" })).getByText(label).closest("div")?.querySelector("dd")?.textContent;
 
 describe("TimestampConverter", () => {
   beforeEach(() => {
@@ -69,6 +71,39 @@ describe("TimestampConverter", () => {
     typeInput("not a date");
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a Unix timestamp");
     expect(screen.queryByText("Unix seconds")).not.toBeInTheDocument();
+  });
+
+  it("reads a FILETIME when that input format is chosen", () => {
+    render(<TimestampConverter />);
+    fireEvent.change(screen.getByLabelText("Input format"), { target: { value: "filetime" } });
+    typeInput("116444736000000000");
+    expect(screen.getByText("100 ns ticks since 1601-01-01 UTC.")).toBeInTheDocument();
+    expect(rowValue("ISO 8601 (UTC)")).toBe("1970-01-01T00:00:00.000Z");
+  });
+
+  it("shows one alert and no rows for a bad value in a chosen format", () => {
+    render(<TimestampConverter />);
+    fireEvent.change(screen.getByLabelText("Input format"), { target: { value: "objectid" } });
+    typeInput("xyz");
+    expect(screen.getByRole("alert")).toHaveTextContent("24 hex digits");
+    expect(screen.queryByText("Other epochs")).not.toBeInTheDocument();
+  });
+
+  it("reads a pasted ObjectId with Auto", () => {
+    render(<TimestampConverter />);
+    typeInput("5f1d7a4e0000000000000000");
+    expect(screen.getByText("Read as MongoDB ObjectId.")).toBeInTheDocument();
+    expect(rowValue("ISO 8601 (UTC)")).toBe("2020-07-26T12:42:54.000Z");
+  });
+
+  it("lists the moment in other epoch formats", () => {
+    render(<TimestampConverter />);
+    expect(epochRow("FILETIME / LDAP")).toBe("133497936000000000");
+    expect(epochRow("MongoDB ObjectId")).toBe("65a51e400000000000000000");
+    expect(epochRow("Discord Snowflake")).toBe("1196423538278400000");
+    expect(screen.getByRole("button", { name: "Copy Apple Cocoa / Core Data" })).toBeInTheDocument();
+    typeInput("2012-01-01T00:00:00Z");
+    expect(epochRow("Discord Snowflake")).toBe("Out of range");
   });
 
   it("adds, saves, and removes time zones", () => {
