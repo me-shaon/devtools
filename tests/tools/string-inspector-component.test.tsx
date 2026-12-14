@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { StringInspector } from "@/components/tools/StringInspector";
 
@@ -39,5 +39,43 @@ describe("StringInspector", () => {
       await screen.findByText("The check for characters written in more than one way covered only the first 200,000 characters."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("keeps the entropy section closed until asked", async () => {
+    render(<StringInspector />);
+    fireEvent.change(screen.getByLabelText("Text"), { target: { value: "aaaa" } });
+    const toggle = await screen.findByRole("button", { name: "Entropy and frequency" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Shannon entropy")).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    const entropy = screen.getByText("Shannon entropy", { selector: ".result-row-label" }).nextElementSibling;
+    expect(entropy).toHaveTextContent("0.00 bits per byte · Constant");
+    const table = screen.getByRole("table", { name: "Character frequency" });
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
+  });
+
+  it("drops digits from the table with Letters only", async () => {
+    render(<StringInspector />);
+    fireEvent.change(screen.getByLabelText("Text"), { target: { value: "ab12" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Entropy and frequency" }));
+    const table = screen.getByRole("table", { name: "Character frequency" });
+    const symbols = () => within(table).getAllByRole("row").slice(1).map((r) => r.firstElementChild?.textContent);
+    expect(symbols()).toEqual(["a", "b", "1", "2"]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Letters only" }));
+    expect(symbols()).toEqual(["a", "b"]);
+    expect(screen.getByRole("button", { name: "Copy frequency table as CSV" })).toBeInTheDocument();
+  });
+
+  it("sorts the table by character", async () => {
+    render(<StringInspector />);
+    fireEvent.change(screen.getByLabelText("Text"), { target: { value: "cbbaaa" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Entropy and frequency" }));
+    const table = screen.getByRole("table", { name: "Character frequency" });
+    const symbols = () => within(table).getAllByRole("row").slice(1).map((r) => r.firstElementChild?.textContent);
+    expect(symbols()).toEqual(["a", "b", "c"]);
+    fireEvent.click(within(table).getByRole("button", { name: "Character" }));
+    expect(symbols()).toEqual(["a", "b", "c"]);
+    fireEvent.click(within(table).getByRole("button", { name: "Character" }));
+    expect(symbols()).toEqual(["c", "b", "a"]);
   });
 });

@@ -153,7 +153,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 - **Text Compare** - Aligned line, word and character diff with change navigation that can ignore whitespace and case
 - **JWT Decoder** - Decode JWTs with expiry status, verify HS, RS, PS, ES, and EdDSA signatures with a secret, PEM, JWK, or JWKS, and sign test tokens
 - **API Formatter** - Format REST and GraphQL responses with tree view and search
-- **String Inspector** - Count characters, words, lines, and bytes, find hidden Unicode characters, and check Unicode normalization (NFC, NFD, NFKC, NFKD)
+- **String Inspector** - Count characters, words, lines, and bytes, find hidden Unicode characters, check Unicode normalization (NFC, NFD, NFKC, NFKD), and show Shannon entropy and character frequency
 - **Line Tools** - Filter, sort, reverse, dedupe, trim, and shuffle lines, and compare two lists. Split, join, wrap, replace, sum, or multiply lines in Transform mode
 - **ASCII Art** - Turn text into FIGlet banners in 6 fonts for READMEs, CLI start screens, and code comments. Wrap the art in `//`, `#`, or `/* */` comments
 

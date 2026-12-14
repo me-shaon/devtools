@@ -127,7 +127,7 @@ export const ALL_TOOLS = [
   { icon: AlignLeft, name: "Text Compare", id: "text-compare", category: "Text Tools", keywords: ["diff", "compare", "difference"] },
   { icon: Shield, name: "JWT Decoder", id: "jwt-decoder", category: "Text Tools", keywords: ["jwt", "token", "bearer", "decode", "verify"] },
   { icon: FileJson, name: "API Formatter", id: "api-formatter", category: "Text Tools", keywords: ["api", "rest", "graphql", "response"] },
-  { icon: ScanText, name: "String Inspector", id: "string-inspector", category: "Text Tools", keywords: ["count", "characters", "words", "bytes", "unicode", "invisible", "zero width", "normalization", "normalize", "nfc", "nfd", "nfkc", "nfkd", "combining characters", "unicode equivalence"] },
+  { icon: ScanText, name: "String Inspector", id: "string-inspector", category: "Text Tools", keywords: ["count", "characters", "words", "bytes", "unicode", "invisible", "zero width", "normalization", "normalize", "nfc", "nfd", "nfkc", "nfkd", "combining characters", "unicode equivalence", "entropy", "shannon", "frequency analysis", "character frequency", "chi-square"] },
   { icon: ListOrdered, name: "Line Tools", id: "line-tools", category: "Text Tools", keywords: ["split", "join", "wrap", "replace", "sum", "product", "sort", "dedupe", "unique", "lines", "shuffle", "reverse", "filter", "grep", "compare lists", "set difference", "intersection"] },
   { icon: TypeOutline, name: "ASCII Art", id: "ascii-art", category: "Text Tools", keywords: ["ascii art", "figlet", "banner", "text art", "big text", "cli banner", "readme banner", "toilet", "code comment banner"] },
   { icon: Ruler, name: "Unit Converter", id: "unit-converter", category: "Utilities", keywords: ["units", "length", "weight", "temperature", "currency"] },
