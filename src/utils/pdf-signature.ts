@@ -10,6 +10,7 @@
 import { decodeCertificates } from "@/utils/certificate";
 import { parseAsn1, type AsnNode } from "@/utils/asn1-inspector";
 import { isPdf, MAX_PDF_BYTES } from "@/utils/pdf-tools";
+import { bytesToLatin1 } from "@/utils/charset";
 
 export type SignatureStatus = "valid" | "invalid" | "changed" | "unreadable" | "unsupported";
 
@@ -116,11 +117,7 @@ class SignatureFailure extends Error {
 }
 
 /** One character per byte. TextDecoder("latin1") is windows-1252 and changes bytes 0x80 to 0x9F. */
-function latin1(bytes: Uint8Array): string {
-  let text = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return text;
-}
+const latin1 = bytesToLatin1;
 
 const isWhite = (byte: number) => byte === 0x20 || byte === 0x0a || byte === 0x0d || byte === 0x09 || byte === 0x0c || byte === 0x00;
 

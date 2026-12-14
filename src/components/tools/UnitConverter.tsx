@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,6 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import { formatResult } from "@/utils/unit-converter";
+import { encodeGeohash, formatDdm, formatDecimal, formatDms, parseCoordinates, type LatLon } from "@/utils/coordinates";
+import { CopyButton } from "@/components/tools/CopyButton";
 
 interface ConversionUnit {
   name: string;
@@ -63,6 +65,97 @@ const conversions: Record<string, { category: string; units: Record<string, Conv
   },
 };
 
+const COORDINATES = "coordinates";
+const GEOHASH_PRECISIONS = [5, 6, 7, 8, 9, 10, 11, 12];
+const SELECT_CLASS = "h-9 shrink-0 rounded-md border border-input bg-background px-2 pr-7 text-sm text-foreground";
+const GEOHASH_INPUT = /^[0-9b-hjkmnp-z]*[b-hjkmnp-z][0-9b-hjkmnp-z]*$/i;
+
+function CoordinateRow({ label, value, children }: { label: string; value: string; children?: ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <Label className="text-xs text-muted-foreground">{label}</Label>
+      <div className="flex items-center gap-2">
+        <code className="min-w-0 flex-1 break-all rounded bg-muted p-2 font-mono text-sm" data-testid={`coordinate-${label}`}>
+          {value}
+        </code>
+        {children}
+        <CopyButton value={value} ariaLabel={`Copy ${label}`} iconOnly />
+      </div>
+    </div>
+  );
+}
+
+function CoordinatesPanel() {
+  const [input, setInput] = useState("");
+  const [precision, setPrecision] = useState(9);
+
+  const parsed = useMemo((): { point: LatLon } | { error: string } | null => {
+    if (!input.trim()) return null;
+    try {
+      return { point: parseCoordinates(input) };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  }, [input]);
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <Label htmlFor="coordinates-input">Latitude and longitude</Label>
+        <Input
+          id="coordinates-input"
+          value={input}
+          onChange={(e) => {
+            const next = e.target.value;
+            setInput(next);
+            // Keep a pasted geohash at its own length, so the output does not add digits.
+            const hash = next.trim();
+            if (GEOHASH_INPUT.test(hash) && GEOHASH_PRECISIONS.includes(hash.length)) setPrecision(hash.length);
+          }}
+          placeholder="51.5007, -0.1246"
+          spellCheck={false}
+          autoComplete="off"
+          className="font-mono"
+        />
+      </div>
+
+      {parsed === null && (
+        <div className="p-4 bg-muted rounded-lg text-center">
+          <p className="text-sm text-muted-foreground">Enter decimal degrees, DMS, DDM or a geohash.</p>
+        </div>
+      )}
+
+      {parsed && "error" in parsed && (
+        <div className="workspace-notice rounded-md" data-tone="error" role="alert">
+          {parsed.error}
+        </div>
+      )}
+
+      {parsed && "point" in parsed && (
+        <div className="space-y-4">
+          <CoordinateRow label="Decimal" value={formatDecimal(parsed.point)} />
+          <CoordinateRow label="DMS" value={formatDms(parsed.point)} />
+          <CoordinateRow label="DDM" value={formatDdm(parsed.point)} />
+          <CoordinateRow label="Geohash" value={encodeGeohash(parsed.point, precision)}>
+            <select
+              className={SELECT_CLASS}
+              aria-label="Geohash precision"
+              value={precision}
+              onChange={(e) => setPrecision(Number(e.target.value))}
+            >
+              {GEOHASH_PRECISIONS.map((n) => (
+                <option key={n} value={n}>
+                  {n} characters
+                </option>
+              ))}
+            </select>
+          </CoordinateRow>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function UnitConverter() {
   const [category, setCategory] = useState<string>("length");
   const [fromUnit, setFromUnit] = useState<string>("meter");
@@ -73,6 +166,7 @@ export function UnitConverter() {
   const currentConversion = conversions[category];
 
   useEffect(() => {
+    if (category === COORDINATES) return;
     const unitKeys = Object.keys(conversions[category].units);
     if (unitKeys.length > 0) {
       const newFrom = unitKeys[0];
@@ -84,7 +178,7 @@ export function UnitConverter() {
   }, [category]);
 
   useEffect(() => {
-    if (!fromValue || isNaN(Number(fromValue))) {
+    if (category === COORDINATES || !fromValue || isNaN(Number(fromValue))) {
       setToValue("");
       return;
     }
@@ -124,9 +218,9 @@ export function UnitConverter() {
       <Card>
         <CardContent className="pt-6 space-y-6">
           <div className="space-y-2">
-            <Label>Category</Label>
+            <Label htmlFor="unit-category">Category</Label>
             <Select value={category} onValueChange={setCategory}>
-              <SelectTrigger>
+              <SelectTrigger id="unit-category">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -135,80 +229,87 @@ export function UnitConverter() {
                     {conv.category}
                   </SelectItem>
                 ))}
+                <SelectItem value={COORDINATES}>Coordinates</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
-          <div className="grid grid-cols-[1fr,auto,1fr] gap-4 items-end">
-            <div className="space-y-2">
-              <Label>From</Label>
-              <Select value={fromUnit} onValueChange={setFromUnit}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(currentConversion.units).map(([key, unit]) => (
-                    <SelectItem key={key} value={key}>
-                      {unit.name} ({unit.symbol})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          {category === COORDINATES ? (
+            <CoordinatesPanel />
+          ) : (
+            <>
+              <div className="grid grid-cols-[1fr,auto,1fr] gap-4 items-end">
+                <div className="space-y-2">
+                  <Label>From</Label>
+                  <Select value={fromUnit} onValueChange={setFromUnit}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(currentConversion.units).map(([key, unit]) => (
+                        <SelectItem key={key} value={key}>
+                          {unit.name} ({unit.symbol})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-            <Button onClick={swapUnits} variant="outline" size="icon">
-              <ArrowRight className="h-4 w-4" />
-            </Button>
+                <Button onClick={swapUnits} variant="outline" size="icon">
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
 
-            <div className="space-y-2">
-              <Label>To</Label>
-              <Select value={toUnit} onValueChange={setToUnit}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(currentConversion.units).map(([key, unit]) => (
-                    <SelectItem key={key} value={key}>
-                      {unit.name} ({unit.symbol})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+                <div className="space-y-2">
+                  <Label>To</Label>
+                  <Select value={toUnit} onValueChange={setToUnit}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(currentConversion.units).map(([key, unit]) => (
+                        <SelectItem key={key} value={key}>
+                          {unit.name} ({unit.symbol})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="from-value">Value</Label>
-              <Input
-                id="from-value"
-                type="number"
-                value={fromValue}
-                onChange={(e) => setFromValue(e.target.value)}
-                placeholder="Enter value"
-              />
-            </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="from-value">Value</Label>
+                  <Input
+                    id="from-value"
+                    type="number"
+                    value={fromValue}
+                    onChange={(e) => setFromValue(e.target.value)}
+                    placeholder="Enter value"
+                  />
+                </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="to-value">Result</Label>
-              <Input
-                id="to-value"
-                value={toValue}
-                readOnly
-                placeholder="Result"
-                className="font-semibold"
-              />
-            </div>
-          </div>
+                <div className="space-y-2">
+                  <Label htmlFor="to-value">Result</Label>
+                  <Input
+                    id="to-value"
+                    value={toValue}
+                    readOnly
+                    placeholder="Result"
+                    className="font-semibold"
+                  />
+                </div>
+              </div>
 
-          <div className="p-4 bg-muted rounded-lg text-center">
-            <p className="text-sm text-muted-foreground">
-              {fromValue}
-              {currentConversion.units[fromUnit]?.name && ` ${currentConversion.units[fromUnit].name}`} ={" "}
-              {toValue}
-              {currentConversion.units[toUnit]?.name && ` ${currentConversion.units[toUnit].name}`}
-            </p>
-          </div>
+              <div className="p-4 bg-muted rounded-lg text-center">
+                <p className="text-sm text-muted-foreground">
+                  {fromValue}
+                  {currentConversion.units[fromUnit]?.name && ` ${currentConversion.units[fromUnit].name}`} ={" "}
+                  {toValue}
+                  {currentConversion.units[toUnit]?.name && ` ${currentConversion.units[toUnit].name}`}
+                </p>
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
     </div>

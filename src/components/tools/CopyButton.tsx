@@ -3,7 +3,12 @@ import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
 
 interface CopyButtonProps {
-  value: string;
+  /** The text to copy. A function builds large text only when the button is clicked. */
+  value: string | (() => string);
+  /** Turns the button off, for example when the text would be too large. */
+  disabled?: boolean;
+  /** Tooltip, for example the reason the button is off. */
+  title?: string;
   /** Visible label. Also names the button for screen readers, e.g. "Copy SHA-256". */
   label?: string;
   /** Accessible name when it differs from the visible label. */
@@ -17,7 +22,7 @@ interface CopyButtonProps {
  * Copies a value and confirms in place: the icon turns into a check and a
  * polite live region announces "Copied". Only failures raise a toast.
  */
-export function CopyButton({ value, label = "Copy", ariaLabel, iconOnly = false, className = "" }: CopyButtonProps) {
+export function CopyButton({ value, label = "Copy", ariaLabel, iconOnly = false, className = "", disabled = false, title }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();
 
@@ -25,7 +30,7 @@ export function CopyButton({ value, label = "Copy", ariaLabel, iconOnly = false,
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(value);
+      await navigator.clipboard.writeText(typeof value === "function" ? value() : value);
       setCopied(true);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), 1500);
@@ -41,7 +46,8 @@ export function CopyButton({ value, label = "Copy", ariaLabel, iconOnly = false,
       type="button"
       className={`toolbar-text-button copy-button ${className}`}
       onClick={copy}
-      disabled={!value}
+      disabled={disabled || !value}
+      title={title}
       aria-label={ariaLabel ?? (iconOnly ? label : undefined)}
       data-copied={copied || undefined}
     >

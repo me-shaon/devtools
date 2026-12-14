@@ -1,6 +1,6 @@
 # DevTools
 
-A desktop workspace with 71 developer utilities for macOS, Windows, and Linux. Format JSON, inspect tokens and certificates, convert data, generate code, and prepare text and images for AI workflows with local processing.
+A desktop workspace with 79 developer utilities for macOS, Windows, and Linux. Format JSON, inspect tokens and certificates, convert data, generate code, and prepare text and images for AI workflows with local processing.
 
 ![DevTools — everyday developer tools in one free, offline app for macOS, Windows, and Linux. Your data never leaves your computer.](assets/readme-banner.jpg)
 
@@ -92,10 +92,11 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 - **Semver Calculator** - Check versions against npm, Cargo, Composer, or Python ranges, see the range as plain comparators, and compare two versions
 - **XML Inspector** - Format or minify XML, and query nodes or values with XPath 1.0 and namespace prefixes
 - **ASN.1 Inspector** - Show definite-length DER or BER data from PEM, Base64, hex, or a file as a tree of tags, offsets, lengths, and values
+- **Recipe** - Chain operations such as From Base64, Gunzip and JSON format, and see the output update as you type. Over 70 operations cover encodings, compression, hashes, AES, classic ciphers, data formats and text. Magic tries decoders and suggests a chain that gives readable output. Save recipes and share them as text
 
 ### Generators
 
-- **Hash Generator** - MD5, SHA-1, SHA-2, SHA-3, and Keccak-256 hashes, HMAC, and file hashing
+- **Hash Generator** - MD5, SHA-1, SHA-2, SHA-3, and Keccak-256 hashes, HMAC, and file hashing. Identify a pasted hash, with hashcat modes and John formats
 - **UUID Generator** - Generate v1/v3/v4/v5/v6/v7 UUIDs and ULIDs, and inspect existing IDs
 - **Password Generator** - Generate secure passwords, and check the strength and crack time of any password with zxcvbn
 - **Lorem Ipsum** - Generate placeholder text and fake names, emails, URLs, and titles as text or a JSON array. Make placeholder images as SVG, data URI, or PNG
@@ -107,20 +108,22 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 
 ### Converters
 
-- **Base64** - Encode and decode Base64 and Base32 text, files, and data URIs, with a URL-safe mode. Build and decode HTTP Basic auth headers
+- **Base64** - Encode and decode Base64, Base32, Base58, Base62, Base36, Ascii85, Z85, Base45, and basE91 text and files, and data URIs, with a URL-safe mode. Build and decode HTTP Basic auth headers
 - **Case Converter** - Convert names to camelCase, snake_case, kebab-case, and 8 more cases live, one name per line, and make URL slugs
 - **Number Base** - See a number in binary, octal, decimal, hex, any base to 36, and Roman numerals as you type, with two's complement views, integer expressions, and a clickable bit grid
 - **Markdown** - Live preview of GitHub Flavored Markdown with tables, task lists, and inline HTML. Remote images load only when you allow them. Copy the sanitized HTML
 - **URL Encoder** - Encode and decode URLs, and parse a URL into editable parts and query parameters. Unwrap Safe Links, Proofpoint, and other redirect links without opening them
 - **CSV to JSON** - Bidirectional CSV and JSON conversion with custom delimiters and nested key flattening
 - **Config Converter** - Convert between JSON, YAML, TOML, .env, Java .properties, TOON, and XML files, including multi-document YAML and XML attributes, and see how many LLM tokens TOON saves against JSON
-- **Escape Tools** - Escape and unescape HTML entities, backslash strings, Unicode, hex, and binary. Spell text with the NATO phonetic alphabet. Convert domain names to and from Punycode
+- **Escape Tools** - Escape and unescape HTML entities, backslash strings, Unicode, hex, and binary. Spell text with the NATO phonetic alphabet. Convert text to and from Morse code, the Bacon cipher, and braille. Convert domain names to and from Punycode
 - **HTML to JSX** - Convert HTML markup into React JSX
 - **SVG to CSS** - Shrink an SVG with SVGO, then turn it into a small data URI and ready CSS for backgrounds and masks
 - **PHP Tools** - Convert serialize() data, session data, and PHP arrays to JSON and back, and repair broken string lengths
-- **Compression** - Decompress GZIP, zlib, and raw deflate from Base64, hex, or a .gz file, and compress text back, with format detection
+- **Compression** - Decompress GZIP, zlib, raw deflate, Brotli, Zstandard, LZ4 and bzip2 from Base64, hex, or a file, and compress text back, with format detection. Also LZ-String, and file lists with extraction for ZIP and TAR archives
 - **cURL to Code** - Convert a cURL command to fetch, Node, Python, Go, PHP, Rust, or HTTPie code
 - **Docker Run to Compose** - Turn one or more docker run commands into a compose.yaml file, with a warning for each flag that Compose cannot express
+- **Charset Converter** - Convert text and bytes between UTF-8, UTF-16, UTF-32, Windows-1252, ISO-8859, KOI8-R, Shift_JIS, EUC-JP, GBK, GB18030, Big5, EUC-KR and the other WHATWG encodings. See the bytes as hex and the characters that do not fit. Fix garbled text such as `CafÃ©`
+- **Binary Format Decoder** - Decode Protobuf without a schema, MessagePack, CBOR and BSON from hex, Base64 or a file to JSON, with format detection. See each Protobuf field with every reading of its value. Encode JSON back to MessagePack, CBOR and BSON
 
 ### Network
 
@@ -134,7 +137,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 
 ### Time & Date
 
-- **Timestamp** - Convert Unix timestamps (seconds to nanoseconds) and date strings as you type, with offsets such as now - 1d and extra time zones
+- **Timestamp** - Convert Unix timestamps (seconds to nanoseconds) and date strings as you type, with offsets such as now - 1d and extra time zones. Read and write Windows FILETIME (LDAP), WebKit (Chrome), Apple Cocoa, MongoDB ObjectId and Snowflake (Twitter/X, Discord) times
 - **Date Difference** - Calculate the difference between two dates
 - **Cron Calculator** - Explain any cron expression in plain English, with a field breakdown and the next runs in your chosen time zone. Build a schedule one field at a time in the visual builder
 - **Date Format Translator** - Translate date format strings between Go, strftime, Java, date-fns, Moment.js, PHP, and .NET, with a live preview
@@ -153,8 +156,9 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 - **Text Compare** - Aligned line, word and character diff with change navigation that can ignore whitespace and case
 - **JWT Decoder** - Decode JWTs with expiry status, verify HS, RS, PS, ES, and EdDSA signatures with a secret, PEM, JWK, or JWKS, and sign test tokens
 - **API Formatter** - Format REST and GraphQL responses with tree view and search
-- **String Inspector** - Count characters, words, lines, and bytes, find hidden Unicode characters, and check Unicode normalization (NFC, NFD, NFKC, NFKD)
+- **String Inspector** - Count characters, words, lines, and bytes, find hidden Unicode characters, check Unicode normalization (NFC, NFD, NFKC, NFKD), and show Shannon entropy and character frequency
 - **Line Tools** - Filter, sort, reverse, dedupe, trim, and shuffle lines, and compare two lists. Split, join, wrap, replace, sum, or multiply lines in Transform mode
+- **Extractor** - Find IPs, emails, URLs, domains, hashes, MAC addresses, file paths, UUIDs, dates, Luhn-checked card numbers and phone numbers in logs or any text. Copy each list as text, CSV or JSON. Defang indicators as `hxxps[://]evil[.]com` for safe sharing, or refang them
 - **ASCII Art** - Turn text into FIGlet banners in 6 fonts for READMEs, CLI start screens, and code comments. Wrap the art in `//`, `#`, or `/* */` comments
 
 ### AI Tools
@@ -167,10 +171,14 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 
 ### Utilities
 
-- **Unit Converter** - Convert length, weight, temperature, and data units
+- **Unit Converter** - Convert length, weight, temperature, and data units, and latitude/longitude between decimal degrees, DMS, DDM, and geohash
 - **chmod Calculator** - Set file permissions with checkboxes, octal, or `rwx` text, apply expressions such as `u+x`, and see the chmod commands, a plain-English summary, and umask defaults
 - **Checksum** - Calculate six common CRC variants from text, hex bytes, or a file, validate or append Luhn check digits, and validate IBANs
-- **Text Encryption** - Encrypt and decrypt text with a password using AES-256-GCM, or in the `openssl enc` format
+- **Text Encryption** - Encrypt and decrypt text with a password using AES-256-GCM, or in the `openssl enc` format. Raw key mode takes a hex key and IV for AES (CBC, CTR, GCM, ECB), ChaCha20, ChaCha20-Poly1305, XChaCha20-Poly1305, DES, 3DES and RC4
+- **PGP Tools** - Generate OpenPGP keys, then encrypt, decrypt, sign and verify text offline. See the user IDs, fingerprint and subkeys of a key. Works with GnuPG. There is no keyserver lookup
+- **Hex Viewer** - View a file or text as an `xxd`-style hex dump with offsets and an ASCII column. Search for hex or text, go to an offset, and read the selected bytes as integers. Paste an `xxd`, `hexdump -C`, or `od` dump to get the bytes back
+- **File Inspector** - Find the real type of a file from its magic bytes and see when the name does not match. Find files embedded inside it, list ASCII and UTF-16 strings, and see an entropy graph, the SHA-256, and the header bytes
+- **Classic Ciphers** - Encrypt and decrypt ROT13, ROT47, Caesar, Vigenère, Atbash, Affine, rail fence and repeating-key XOR. Brute force Caesar, Affine and single-byte XOR keys, ranked by how much the result looks like English
 
 ## Development
 
@@ -270,3 +278,7 @@ The [brand asset guide](assets/brand/README.md) includes SVG and PNG logos, desk
 ## License
 
 MIT
+
+### Third-party licenses
+
+PGP Tools uses [OpenPGP.js](https://github.com/openpgpjs/openpgpjs) 6.3.3, copyright Recurity Labs GmbH, Proton AG and the OpenPGP.js contributors. It is licensed under the GNU Lesser General Public License 3.0 or later. The app ships the library unmodified as a separate file and loads it only when PGP Tools opens.

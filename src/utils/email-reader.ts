@@ -3,6 +3,7 @@
  * `.msg` files are Outlook messages stored in an OLE compound file with MAPI properties.
  */
 
+import { bytesToLatin1, latin1ToBytes } from "@/utils/charset";
 import { decompressRtf, deEncapsulateRtf, type RtfBody } from "@/utils/rtf";
 
 export interface EmailAddress {
@@ -67,17 +68,8 @@ export function parseEmail(bytes: Uint8Array): ParsedEmail {
 // Text helpers
 // ---------------------------------------------------------------------------
 
-const latin1 = (bytes: Uint8Array) => {
-  let out = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return out;
-};
-
-const toBytes = (binary: string) => {
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i) & 0xff;
-  return out;
-};
+const latin1 = bytesToLatin1;
+const toBytes = latin1ToBytes;
 
 /**
  * Decodes bytes with a MIME charset name. Unknown names fall back to UTF-8, then Windows-1252.

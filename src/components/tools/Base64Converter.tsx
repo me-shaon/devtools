@@ -13,6 +13,7 @@ import { saveFile } from "@/lib/desktop";
 import { formatBytes } from "@/utils/hash";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { base32ToBytes, bytesToBase32 } from "@/utils/base32";
+import { BASE_ENCODINGS, decodeBase, encodeBase, type BaseEncoding } from "@/utils/base-encodings";
 import {
   isBasicAuthHeader,
   base64ToBytes,
@@ -22,13 +23,15 @@ import {
   extensionForMime,
   parseBasicAuth,
   parseDataUri,
+  sniffFileType,
   sniffMimeType,
   type BasicAuth,
   type BasicAuthCredentials,
 } from "@/utils/base64";
 
 type Mode = "encode" | "decode";
-type Format = "base64" | "base32" | "basic-auth";
+/** "other" uses the encoding picked in the Other list. */
+type Format = "base64" | "base32" | "other" | "basic-auth";
 
 interface EncodedFile {
   name: string;
@@ -90,6 +93,18 @@ const FAQ_ITEMS: ToolFaqItem[] = [
     a: "It switches to base32hex from RFC 4648, which uses 0-9 and A-V and keeps the sort order of the data. The two alphabets share characters, so set it the same way to decode.",
   },
   {
+    q: "Which other encodings can I use?",
+    a: "Choose Other to use Base58 (Bitcoin addresses), Base62, Base36, Ascii85 (PDF), Z85 (ZeroMQ), Base45 (QR codes and EU COVID certificates) or basE91.",
+  },
+  {
+    q: "Why does Z85 refuse my input?",
+    a: "Z85 encodes groups of 4 bytes. The data must have a byte count that is a multiple of 4. Text to decode must have a character count that is a multiple of 5.",
+  },
+  {
+    q: "Is there a size limit?",
+    a: "Base58, Base62 and Base36 treat the data as one large number. They work on up to 64 KB. Use Base64 or basE91 for larger files.",
+  },
+  {
     q: "What does Basic auth do?",
     a: "It builds an Authorization header for HTTP Basic authentication (RFC 7617). The header holds the user name and password in Base64, joined by a colon. Text is UTF-8.",
   },
@@ -109,6 +124,8 @@ export function Base64Converter() {
   const [format, setFormat] = useState<Format>("base64");
   const [urlSafe, setUrlSafe] = useState(false);
   const [hexAlphabet, setHexAlphabet] = useState(false);
+  const [otherEncoding, setOtherEncoding] = useState<BaseEncoding>("base58");
+  const [adobeFraming, setAdobeFraming] = useState(false);
   const [padding, setPadding] = useState(true);
   const [asDataUri, setAsDataUri] = useState(false);
   const [encodedFile, setEncodedFile] = useState<EncodedFile | null>(null);
@@ -125,20 +142,33 @@ export function Base64Converter() {
 
   const base32 = format === "base32";
   const basicAuth = format === "basic-auth";
-  const formatName = base32 ? "Base32" : "Base64";
+  const other = format === "other";
+  const otherLabel = BASE_ENCODINGS.find((e) => e.id === otherEncoding)?.label ?? "";
+  const formatName = base32 ? "Base32" : other ? otherLabel : "Base64";
   const variant = hexAlphabet ? "base32hex" : "base32";
 
-  const encodedOutput = useMemo(() => {
+  const encoded = useMemo<{ output: string; error: string }>(() => {
     const encode = (bytes: Uint8Array) =>
-      format === "base32" ? bytesToBase32(bytes, { variant, padding }) : bytesToBase64(bytes, { urlSafe });
-    if (encodedFile) {
-      // Data URIs always use standard Base64 so that browsers can read them.
-      return asDataUri && format === "base64"
-        ? bytesToDataUri(encodedFile.bytes, encodedFile.mimeType)
-        : encode(encodedFile.bytes);
+      format === "base32"
+        ? bytesToBase32(bytes, { variant, padding })
+        : format === "other"
+          ? encodeBase(bytes, otherEncoding, { adobeFraming })
+          : bytesToBase64(bytes, { urlSafe });
+    try {
+      if (encodedFile) {
+        // Data URIs always use standard Base64 so that browsers can read them.
+        const output = asDataUri && format === "base64"
+          ? bytesToDataUri(encodedFile.bytes, encodedFile.mimeType)
+          : encode(encodedFile.bytes);
+        return { output, error: "" };
+      }
+      return { output: pendingText && !basicAuth ? encode(new TextEncoder().encode(pendingText)) : "", error: "" };
+    } catch (err) {
+      // Z85 needs whole 4-byte groups, and Base58, Base62 and Base36 have a size limit.
+      return { output: "", error: (err as Error).message };
     }
-    return pendingText && !basicAuth ? encode(new TextEncoder().encode(pendingText)) : "";
-  }, [encodedFile, asDataUri, format, urlSafe, variant, padding, pendingText, basicAuth]);
+  }, [encodedFile, asDataUri, format, urlSafe, variant, padding, otherEncoding, adobeFraming, pendingText, basicAuth]);
+  const encodedOutput = encoded.output;
 
   const authEncoded = useMemo<Outcome<BasicAuth> | null>(() => {
     if (!basicAuth || (!authUser && !authPassword)) return null;
@@ -162,6 +192,7 @@ export function Base64Converter() {
   // Base64 input may be a data URI, which also gives the MIME type.
   const decodeInput = (input: string): { bytes: Uint8Array; mimeType: string | null } => {
     if (base32) return { bytes: base32ToBytes(input, { variant }), mimeType: null };
+    if (other) return { bytes: decodeBase(input, otherEncoding), mimeType: null };
     const parsed = parseDataUri(input);
     return { bytes: base64ToBytes(parsed ? parsed.base64 : input), mimeType: parsed?.mimeType ?? null };
   };
@@ -186,7 +217,7 @@ export function Base64Converter() {
     }
     // decodeInput depends only on the format and the alphabet.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingBase64, base32, variant, basicAuth]);
+  }, [pendingBase64, base32, variant, other, otherEncoding, basicAuth]);
 
   const handleEncodeFile = async (file: File | undefined) => {
     if (!file) return;
@@ -206,8 +237,10 @@ export function Base64Converter() {
   const saveDecodedFile = async () => {
     try {
       const { bytes, mimeType: dataUriType } = decodeInput(base64ToDecode);
-      const mimeType = dataUriType ?? sniffMimeType(bytes) ?? "application/octet-stream";
-      const fileName = saveName.trim() || `decoded.${extensionForMime(mimeType)}`;
+      // The detected type knows its own extension, for example docx. A data URI names only the MIME type.
+      const sniffed = dataUriType ? null : sniffFileType(bytes);
+      const mimeType = dataUriType ?? sniffed?.mime ?? "application/octet-stream";
+      const fileName = saveName.trim() || `decoded.${sniffed?.ext ?? extensionForMime(mimeType)}`;
       const blob = new Blob([bytes as BlobPart], { type: mimeType });
       if (await saveFile(blob, fileName)) {
         toast.success(`Saved ${fileName}.`);
@@ -253,9 +286,10 @@ export function Base64Converter() {
     setFormat("basic-auth");
     setMode("decode");
   };
-  const errorText = basicAuth ? authOutcome?.error : encoding ? "" : decoded?.error;
+  const errorText = basicAuth ? authOutcome?.error : encoding ? encoded.error : decoded?.error;
 
   const encodeStatus = () => {
+    if (encoded.error) return <span className="text-destructive">Invalid input</span>;
     if (!encodedOutput) return <span>Ready</span>;
     const inBytes = encodedFile ? encodedFile.size : new TextEncoder().encode(pendingText).length;
     return <span>{formatBytes(inBytes)} in · {formatBytes(encodedOutput.length)} out</span>;
@@ -280,6 +314,7 @@ export function Base64Converter() {
   return (
     <ToolWorkspace
       id="base64"
+      wrapToolbar
       toolbar={
         <>
           <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)}>
@@ -292,9 +327,25 @@ export function Base64Converter() {
             <TabsList aria-label="Encoding">
               <TabsTrigger value="base64">Base64</TabsTrigger>
               <TabsTrigger value="base32">Base32</TabsTrigger>
+              <TabsTrigger value="other">Other</TabsTrigger>
               <TabsTrigger value="basic-auth">Basic auth</TabsTrigger>
             </TabsList>
           </Tabs>
+          {other && (
+            <label className="indent-control">
+              <select aria-label="Other encoding" value={otherEncoding} onChange={(e) => setOtherEncoding(e.target.value as BaseEncoding)}>
+                {BASE_ENCODINGS.map((e) => (
+                  <option key={e.id} value={e.id}>{e.label} ({e.hint})</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {encoding && other && otherEncoding === "ascii85" && (
+            <label className="option-switch whitespace-nowrap" htmlFor="b64-adobe-framing">
+              {"<~ ~> framing"}
+              <Switch id="b64-adobe-framing" checked={adobeFraming} onCheckedChange={setAdobeFraming} />
+            </label>
+          )}
           {encoding && format === "base64" && (
             <label className="option-switch indent-control" htmlFor="b64-urlsafe">
               URL-safe
@@ -470,7 +521,7 @@ export function Base64Converter() {
               placeholder={
                 basicAuth
                   ? "Paste an Authorization header or token..."
-                  : base32 ? "Enter Base32 string to decode..." : "Enter Base64 string or data URI to decode..."
+                  : base32 || other ? `Enter ${formatName} string to decode...` : "Enter Base64 string or data URI to decode..."
               }
             />
           </EditorPane>
@@ -516,7 +567,7 @@ export function Base64Converter() {
             ) : decoded?.binary ? (
               <PaneEmpty title="Binary data" hint="The data is not UTF-8 text. Use Save as file." />
             ) : (
-              <PaneEmpty title="Decoded text appears here" hint={base32 ? "Paste Base32, such as a TOTP secret." : "Paste Base64 or a data URI."} />
+              <PaneEmpty title="Decoded text appears here" hint={base32 ? "Paste Base32, such as a TOTP secret." : other ? `Paste ${formatName} text.` : "Paste Base64 or a data URI."} />
             )}
           </EditorPane>
         )

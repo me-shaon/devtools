@@ -1,6 +1,7 @@
 /**
  * Base64 utility functions for text, bytes, and data URIs
  */
+import { detectFileType, significantBytes } from './file-signatures';
 
 export interface EncodeOptions {
   /** Use the URL-safe alphabet (- and _) and drop the padding. */
@@ -152,20 +153,34 @@ export function extensionForMime(mimeType: string): string {
   return EXTENSIONS[mimeType.toLowerCase()] ?? 'bin';
 }
 
+/** True when the first bytes hold a control character or are not valid UTF-8, so the data is not plain text. */
+function looksBinary(bytes: Uint8Array): boolean {
+  const head = bytes.subarray(0, 512);
+  if (head.some((b) => b < 0x09 || (b > 0x0d && b < 0x20))) return true;
+  try {
+    // Stream mode accepts a character that is cut off at the end of the sample.
+    new TextDecoder('utf-8', { fatal: true }).decode(head, { stream: head.length < bytes.length });
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Detect the file type from magic bytes. Returns the MIME type and the usual extension, or null when unknown.
+ * A signature of one or two bytes, such as "BM" or "MZ", counts only when the data is not plain text.
+ */
+export function sniffFileType(bytes: Uint8Array): { mime: string; ext: string } | null {
+  const binary = looksBinary(bytes);
+  const found = detectFileType(bytes).find((signature) => significantBytes(signature) >= 3 || binary);
+  return found ? { mime: found.mime, ext: found.ext } : null;
+}
+
 /**
  * Detect common file types from magic bytes. Returns null when unknown.
  */
 export function sniffMimeType(bytes: Uint8Array): string | null {
-  const startsWith = (sig: number[]) => sig.every((b, i) => bytes[i] === b);
-  if (startsWith([0x89, 0x50, 0x4e, 0x47])) return 'image/png';
-  if (startsWith([0xff, 0xd8, 0xff])) return 'image/jpeg';
-  if (startsWith([0x47, 0x49, 0x46, 0x38])) return 'image/gif';
-  if (startsWith([0x25, 0x50, 0x44, 0x46])) return 'application/pdf';
-  if (startsWith([0x50, 0x4b, 0x03, 0x04])) return 'application/zip';
-  if (startsWith([0x52, 0x49, 0x46, 0x46]) && bytes[8] === 0x57 && bytes[9] === 0x45) {
-    return 'image/webp';
-  }
-  return null;
+  return sniffFileType(bytes)?.mime ?? null;
 }
 
 export interface BasicAuth {

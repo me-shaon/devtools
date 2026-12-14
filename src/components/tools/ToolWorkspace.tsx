@@ -24,6 +24,8 @@ interface ToolWorkspaceProps {
   status?: ReactNode;
   /** A collapsed help section, usually a ToolFaqSection. */
   help?: ReactNode;
+  /** Starting size of the input pane, in percent. The result pane gets the rest. */
+  firstSize?: number;
 }
 
 const readLayout = (id: string): PaneLayout => {
@@ -38,7 +40,7 @@ const readLayout = (id: string): PaneLayout => {
  * The editor layout every text-in, text-out tool shares: a toolbar, an input
  * pane and a result pane that can sit side by side or stacked, and a status bar.
  */
-export function ToolWorkspace({ id, toolbar, wrapToolbar = false, secondaryToolbar, notice, first, second, status, help }: ToolWorkspaceProps) {
+export function ToolWorkspace({ id, toolbar, wrapToolbar = false, secondaryToolbar, notice, first, second, status, help, firstSize = 50 }: ToolWorkspaceProps) {
   const [layout, setLayout] = useState<PaneLayout>(() => readLayout(id));
 
   const changeLayout = (next: PaneLayout) => {
@@ -71,9 +73,9 @@ export function ToolWorkspace({ id, toolbar, wrapToolbar = false, secondaryToolb
       {notice}
       <div className="editor-panels" data-layout={layout}>
         <PanelGroup direction={layout === "side" ? "horizontal" : "vertical"} key={layout}>
-          <Panel minSize={20} defaultSize={50}>{first}</Panel>
+          <Panel minSize={20} defaultSize={firstSize}>{first}</Panel>
           <PanelResizeHandle className="editor-resize" aria-label="Resize input and result" />
-          <Panel minSize={20} defaultSize={50}>{second}</Panel>
+          <Panel minSize={20} defaultSize={100 - firstSize}>{second}</Panel>
         </PanelGroup>
       </div>
       {help && <div className="workspace-help">{help}</div>}

@@ -1,9 +1,12 @@
+import { createRequire } from "node:module";
 import { gzipSync, deflateSync } from "node:zlib";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const saveFile = vi.fn(async (_blob: Blob, _name: string) => true);
 vi.mock("@/lib/desktop", () => ({ saveFile: (b: Blob, n: string) => saveFile(b, n) }));
+// The web build of brotli-wasm fetches its .wasm file, which Node cannot do. Use the Node build here.
+vi.mock("brotli-wasm", () => ({ default: Promise.resolve(createRequire(import.meta.url)("brotli-wasm")) }));
 
 import { Compression } from "@/components/tools/Compression";
 
@@ -90,5 +93,105 @@ describe("Compression", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save file" }));
     await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
     expect(saveFile.mock.calls[0][1]).toBe("compressed.gz");
+  });
+
+  it("disables the Compress tab when a decompress-only format is picked", async () => {
+    render(<Compression />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Other" }));
+    const select = await screen.findByLabelText("Other format");
+    expect(screen.getByRole("tab", { name: "Compress" })).not.toBeDisabled();
+    fireEvent.change(select, { target: { value: "bzip2" } });
+    expect(screen.getByRole("option", { name: "bzip2 (decompress only)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Compress" })).toBeDisabled();
+  });
+
+  it("does not carry a decompress-only format into Compress", async () => {
+    render(<Compression />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Compress" }));
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Other" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Decompress" }));
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Other" }));
+    fireEvent.change(await screen.findByLabelText("Other format"), { target: { value: "bzip2" } });
+    // Auto turns the Compress tab on again while bzip2 is still the stored format.
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Auto" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Compress" }));
+    expect(await screen.findByLabelText("Other format")).toHaveValue("brotli");
+    fireEvent.change(screen.getByLabelText("Text"), { target: { value: "brotli ".repeat(20) } });
+    await waitFor(() => expect(String((screen.getByLabelText("Base64") as HTMLTextAreaElement).value)).not.toBe(""));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the decompressed bytes when the archive inside is damaged", async () => {
+    render(<Compression />);
+    // A ZIP signature with nothing valid after it.
+    const damaged = gzipSync(Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xff, 0xff, 0xff, 0xff])).toString("base64");
+    fireEvent.change(screen.getByLabelText("Compressed"), { target: { value: damaged } });
+    await waitFor(() => expect(screen.getByLabelText("Hex")).toHaveValue("50 4b 03 04 ff ff ff ff"));
+    expect(screen.getByRole("status")).toHaveTextContent("The file list could not be read.");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save file" }));
+    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
+  });
+
+  it("detects bzip2 from its magic bytes", async () => {
+    render(<Compression />);
+    // printf 'hello hello hello\n' | bzip2 -c | base64
+    fireEvent.change(screen.getByLabelText("Compressed"), { target: { value: "QlpoOTFBWSZTWeW18wkAAARRAAAQQAACRKAAIbUYDAKQacKjC7kinChIctr5hIA=" } });
+    await waitFor(() => expect(screen.getByLabelText("Text")).toHaveValue("hello hello hello\n"));
+    expect(screen.getByRole("status")).toHaveTextContent("Detected bzip2 from Base64 input.");
+  });
+
+  it("lists the files in a ZIP file and saves one", async () => {
+    render(<Compression />);
+    // zip -X -r t.zip docs a.txt, with docs/b.txt
+    const zip = Buffer.from(
+      "UEsDBAoAAAAAAJVujl0AAAAAAAAAAAAAAAAFAAAAZG9jcy9QSwMECgAAAAAAlW6OXYL/cuQMAAAADAAAAAoAAABkb2NzL2IudHh0c2Vjb25kIGZpbGUKUEsDBAoAAAAAAJVujl3fMNv0CwAAAAsAAAAFAAAAYS50eHRmaXJzdCBmaWxlClBLAQIeAwoAAAAAAJVujl0AAAAAAAAAAAAAAAAFAAAAAAAAAAAAEADtQQAAAABkb2NzL1BLAQIeAwoAAAAAAJVujl2C/3LkDAAAAAwAAAAKAAAAAAAAAAEAAACkgSMAAABkb2NzL2IudHh0UEsBAh4DCgAAAAAAlW6OXd8w2/QLAAAACwAAAAUAAAAAAAAAAQAAAKSBVwAAAGEudHh0UEsFBgAAAAADAAMAngAAAIUAAAAAAA==",
+      "base64",
+    );
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File([zip], "t.zip")] } });
+    const list = await screen.findByRole("list", { name: "Archive files" });
+    expect(list).toHaveTextContent("docs/b.txt");
+    expect(list).toHaveTextContent("a.txt");
+    expect(screen.getByRole("status")).toHaveTextContent("Detected a ZIP archive in t.zip.");
+    expect(screen.queryByRole("button", { name: "Save file" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save docs/b.txt" }));
+    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
+    expect(saveFile.mock.calls[0][1]).toBe("b.txt");
+    expect(new TextDecoder().decode(await readBlob(saveFile.mock.calls[0][0]))).toBe("second file\n");
+  });
+
+  it("compresses and decompresses LZ-String text", async () => {
+    render(<Compression />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Compress" }));
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Other" }));
+    fireEvent.change(await screen.findByLabelText("Other format"), { target: { value: "lz-string" } });
+    fireEvent.change(screen.getByLabelText("LZ-String variant"), { target: { value: "uri" } });
+    expect(screen.queryByRole("tab", { name: "Hex" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Text"), { target: { value: "hello" } });
+    await waitFor(() => expect(String((screen.getByLabelText("Compressed") as HTMLTextAreaElement).value)).not.toBe(""));
+    fireEvent.click(screen.getByRole("button", { name: "Swap" }));
+    await waitFor(() => expect(screen.getByLabelText("Text")).toHaveValue("hello"));
+    expect(screen.getByRole("status")).toHaveTextContent("LZ-String in the URI component variant");
+  });
+
+  it("round-trips Brotli, which needs a manual pick", async () => {
+    render(<Compression />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Compress" }));
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Other" }));
+    expect(await screen.findByLabelText("Other format")).toHaveValue("brotli");
+    fireEvent.change(screen.getByLabelText("Text"), { target: { value: "brotli ".repeat(20) } });
+    await waitFor(() => expect(String((screen.getByLabelText("Base64") as HTMLTextAreaElement).value)).not.toBe(""));
+    fireEvent.click(screen.getByRole("button", { name: "Swap" }));
+    await waitFor(() => expect(screen.getByLabelText("Text")).toHaveValue("brotli ".repeat(20)));
+    expect(screen.getByRole("status")).toHaveTextContent("Read as Brotli");
+  });
+
+  it("shows one alert for LZ-String text that does not decode", async () => {
+    render(<Compression />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Other" }));
+    fireEvent.change(await screen.findByLabelText("Other format"), { target: { value: "lz-string" } });
+    fireEvent.change(screen.getByLabelText("Compressed"), { target: { value: "not lz-string!" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/not LZ-String/);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 });

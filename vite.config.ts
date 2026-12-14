@@ -67,7 +67,8 @@ export default defineConfig(() => ({
     emptyOutDir: true,
   },
   optimizeDeps: {
-    exclude: [],
+    // These packages find their .wasm file next to their own module. Pre-bundling would move the module away from it.
+    exclude: ["brotli-wasm", "@bokuweb/zstd-wasm"],
   },
   test: {
     globals: true,

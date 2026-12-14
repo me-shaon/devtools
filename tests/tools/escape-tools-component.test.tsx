@@ -58,4 +58,35 @@ describe("EscapeTools", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByLabelText("Text")).not.toBeInTheDocument();
   });
+
+  it("writes Morse code and uses custom symbols", async () => {
+    render(<EscapeTools />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Morse" }));
+    fireEvent.change(screen.getByLabelText("Text"), { target: { value: "SOS" } });
+    expect(await screen.findByDisplayValue("... --- ...")).toBeInTheDocument();
+    expect(screen.getByLabelText("Morse code")).toHaveValue("... --- ...");
+
+    fireEvent.change(screen.getByLabelText("Dot"), { target: { value: "·" } });
+    expect(await screen.findByDisplayValue("··· --- ···")).toBeInTheDocument();
+    expect(screen.getByLabelText("Letter gap")).toHaveValue("\u2423");
+  });
+
+  it("encodes with the chosen Bacon alphabet", async () => {
+    render(<EscapeTools />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Bacon" }));
+    fireEvent.change(screen.getByLabelText("Text"), { target: { value: "J" } });
+    expect(await screen.findByDisplayValue("ABAAA")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Alphabet" }), { target: { value: "26" } });
+    expect(await screen.findByDisplayValue("ABAAB")).toBeInTheDocument();
+  });
+
+  it("reports an unknown braille cell with one alert", async () => {
+    render(<EscapeTools />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Braille" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Decode" }));
+    fireEvent.change(screen.getByLabelText("Braille"), { target: { value: "⠓⠿" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("⠿");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByLabelText("Text")).not.toBeInTheDocument();
+  });
 });

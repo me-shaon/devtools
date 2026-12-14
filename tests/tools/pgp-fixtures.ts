@@ -1,0 +1,35 @@
+// Made with GnuPG 2.5.21 in a temporary keyring: an Ed25519 primary key with a Curve25519 encryption subkey.
+// The private key is not in the repo. Only the public key and a signed message are here.
+export const GPG_PUBLIC_KEY = `
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEax/D7BYJKwYBBAHaRw8BAQdASljMBdaG4FJSTpMIBlDOtTU/y1wejJ03hgbk
+ZDQ2HKu0IUdudVBHIFRlc3QgPGdwZy10ZXN0QGV4YW1wbGUuY29tPoivBBMWCgBX
+FiEEmNwMOFRa2GIDl73K2HIbsBDxfM0FAmsfw+wbFIAAAAAABAAObWFudTIsMi41
+KzEuMTIsMCwzAhsDBQsJCAcCAiICBhUKCQgLAgQWAgMBAh4HAheAAAoJENhyG7AQ
+8XzN7q0A/juDvSCOdOxcvW4TUaB86ozZd4va6xcBqCN5dZl/P6AoAPwODE0UVh14
+U0mI50OCWZ0w5fakotIe2szbyEn8hQ3NArg4BGsfw+wSCisGAQQBl1UBBQEBB0Ak
+xDWcI/xJjDwM3JNtnO1sqr7q2pEPwCG/+gdTFRSVMQMBCAeIlAQYFgoAPBYhBJjc
+DDhUWthiA5e9ythyG7AQ8XzNBQJrH8PsGxSAAAAAAAQADm1hbnUyLDIuNSsxLjEy
+LDAsMwIbDAAKCRDYchuwEPF8zRwpAP9WA3mfLHV9Sl4ORSH3hT1J8toYh3ziJcby
+weqdHSV9eQEAgmWZMJG4736XV8mhP8OH9fHEqlaMZlGbWA1VPTB1TgE=
+=RsGu
+-----END PGP PUBLIC KEY BLOCK-----
+`;
+
+export const GPG_SIGNED_TEXT = "Signed by GnuPG for the DevTools PGP test.";
+
+export const GPG_SIGNED_CLEARTEXT = `
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Signed by GnuPG for the DevTools PGP test.
+-----BEGIN PGP SIGNATURE-----
+
+iJEEARYKADkWIQSY3Aw4VFrYYgOXvcrYchuwEPF8zQUCax/D7RsUgAAAAAAEAA5t
+YW51MiwyLjUrMS4xMiwwLDMACgkQ2HIbsBDxfM13ygD/f2cwfn9zjW7WoB229exW
+cYKsMva6vHYq1jSJbVW8ITkA/0IpKiiL0QcQ1+mOgsQXA3lOZasKlUIvlc3Bmdjh
+870I
+=euQ/
+-----END PGP SIGNATURE-----
+`;

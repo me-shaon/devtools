@@ -97,6 +97,12 @@ const isTimestamp = (text: string) => {
   return ms > Date.UTC(2000, 0, 1) && ms < Date.UTC(2100, 0, 1);
 };
 
+/** Defanged indicators: an hxxp scheme or "[://]", or "[.]" before a TLD-like label. Returns a score. */
+const defangedScore = (text: string) => {
+  if (/\bhxxps?(?:\[:\]|:)?(?:\[:\/\/\]|\/\/)|\[:\/\/\]/i.test(text)) return 88;
+  return /[a-z0-9-]\[\.\][a-z]{2,63}\b/i.test(text) ? 70 : 0;
+};
+
 /** Two or more KEY=value lines with UPPER_SNAKE keys, and nothing else but comments. */
 const isEnvFile = (text: string) => {
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith("#"));
@@ -146,6 +152,8 @@ export function detectPastedContent(raw: string, availableToolIds: ReadonlySet<s
   if (single && /^[-dlbcps][r-][w-][xsS-][r-][w-][xsS-][r-][w-][xtT-][.@+]?$/.test(text)) add("chmod-calculator", "a file mode", 85);
   if (single && looksLikeWrappedLink(text)) add("url-encoder", "a wrapped link", 82);
   if (single && /^https?:\/\/\S+$/i.test(text)) add("url-encoder", "a URL", 80);
+  const defanged = defangedScore(text);
+  if (defanged) add("text-extractor", "defanged indicators", defanged);
   if (/^(a:\d+:\{|O:\d+:"|C:\d+:"|[^|:;{}"\s]+\|(a|s|i|b|d|O):)/.test(text)) add("php-tools", "PHP serialized data", 85);
   if (/^\s*(<\?php\s+)?(return\s+|\$\w+\s*=\s*)?(\[|array\s*\()[\s\S]*=>/i.test(text)) add("php-tools", "a PHP array", 70);
   if (/^\s*(SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER)\b[\s\S]*\b(FROM|INTO|SET|TABLE|AS)\b/i.test(text)) add("code-formatter", "SQL", 75);

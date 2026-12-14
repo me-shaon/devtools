@@ -18,6 +18,7 @@ import {
   saveTimeZones,
   type TimeParseResult,
 } from "@/utils/timestamp";
+import { EPOCH_FORMATS, detectEpochFormat, fromUnixMs, toUnixMs, type EpochFormat } from "@/utils/epoch-formats";
 
 const FAQ_ITEMS: ToolFaqItem[] = [
   {
@@ -39,6 +40,14 @@ const FAQ_ITEMS: ToolFaqItem[] = [
   {
     q: "Which time zone does a date string use?",
     a: "A date with Z, UTC, GMT, or an offset such as +02:00 uses that zone. A date-only ISO string such as 2024-01-15 is UTC midnight. Any other date is your local time.",
+  },
+  {
+    q: "Which other epoch formats can I read?",
+    a: "Pick a format in the list beside the input. The list has Windows FILETIME, WebKit (Chrome), Apple Cocoa (Core Data), MongoDB ObjectId, and Twitter/X and Discord Snowflake IDs. LDAP and Active Directory use FILETIME. Other epochs shows the same moment in each format.",
+  },
+  {
+    q: "Why does Auto not read a FILETIME or a Snowflake ID?",
+    a: "These values are 17 to 19 digit numbers, so Auto reads them as Unix microseconds or nanoseconds. Pick the format in the list to read them. Auto reads a 24-digit hex ObjectId on its own.",
   },
   {
     q: "Where do the extra time zones come from?",
@@ -65,18 +74,50 @@ function describeSource(result: Extract<TimeParseResult, { ok: true }>, localZon
   return `${base} Offset: ${seconds > 0 ? "+" : ""}${seconds.toLocaleString("en-US")} seconds.`;
 }
 
-function ResultRow({ label, value }: { label: string; value: string }) {
+function ResultRow({ label, value, title }: { label: string; value: string | null; title?: string }) {
   return (
     <div className="flex items-center gap-3 rounded-md bg-muted px-3 py-2">
-      <dt className="w-36 shrink-0 text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 flex-1 break-all font-mono text-sm">{value}</dd>
-      <CopyButton value={value} ariaLabel={`Copy ${label}`} iconOnly />
+      <dt className="w-36 shrink-0 text-xs text-muted-foreground" title={title}>{label}</dt>
+      {value === null ? (
+        <dd className="min-w-0 flex-1 text-sm text-muted-foreground">Out of range</dd>
+      ) : (
+        <>
+          <dd className="min-w-0 flex-1 break-all font-mono text-sm">{value}</dd>
+          <CopyButton value={value} ariaLabel={`Copy ${label}`} iconOnly />
+        </>
+      )}
     </div>
   );
 }
 
+type InputFormat = "auto" | EpochFormat;
+
+/** Reads the input with the chosen format. Auto keeps the Unix and date parser and falls back to an ObjectId. */
+function readInput(input: string, format: InputFormat, nowMs: number): { result: TimeParseResult; epoch: EpochFormat | null } {
+  if (format === "auto" || !input.trim()) {
+    const result = parseTimeInput(input, nowMs);
+    const detected = result.ok || format !== "auto" ? null : detectEpochFormat(input);
+    if (!detected) return { result, epoch: null };
+    format = detected;
+  }
+  try {
+    return { result: { ok: true, ms: toUnixMs(input, format), source: "date", offsetMs: 0 }, epoch: format };
+  } catch (error) {
+    return { result: { ok: false, error: error instanceof Error ? error.message : String(error) }, epoch: null };
+  }
+}
+
+function epochValue(ms: number, format: EpochFormat): string | null {
+  try {
+    return fromUnixMs(ms, format);
+  } catch {
+    return null;
+  }
+}
+
 export function TimestampConverter() {
   const [input, setInput] = useState("");
+  const [inputFormat, setInputFormat] = useState<InputFormat>("auto");
   const debouncedInput = useDebouncedValue(input);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [zones, setZones] = useState<string[]>(() =>
@@ -93,7 +134,13 @@ export function TimestampConverter() {
     return () => clearInterval(interval);
   }, []);
 
-  const result = parseTimeInput(debouncedInput, nowMs);
+  const { result, epoch } = readInput(debouncedInput, inputFormat, nowMs);
+  // A chosen format is already in the list, so the note gives its unit instead of its name.
+  const epochNote = !epoch
+    ? null
+    : inputFormat === "auto"
+      ? `Read as ${EPOCH_FORMATS.find((item) => item.id === epoch)?.label}.`
+      : `${EPOCH_FORMATS.find((item) => item.id === epoch)?.hint}.`;
 
   const updateZones = (next: string[]) => {
     setZones(next);
@@ -154,19 +201,36 @@ export function TimestampConverter() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Input
-              id="timestamp-input"
-              type="text"
-              aria-label="Timestamp or date"
-              placeholder="1705320000, 2024-01-15T12:00:00Z, or now - 1d"
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              className="font-mono"
-              spellCheck={false}
-              autoComplete="off"
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                id="timestamp-input"
+                type="text"
+                aria-label="Timestamp or date"
+                placeholder={
+                  EPOCH_FORMATS.find((item) => item.id === inputFormat)?.hint ?? "1705320000, 2024-01-15T12:00:00Z, or now - 1d"
+                }
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                className="min-w-[16rem] flex-1 font-mono"
+                spellCheck={false}
+                autoComplete="off"
+              />
+              <select
+                className="h-8 rounded-md border border-input bg-background px-2 pr-7 text-sm"
+                aria-label="Input format"
+                value={inputFormat}
+                onChange={(event) => setInputFormat(event.target.value as InputFormat)}
+              >
+                <option value="auto">Auto</option>
+                {EPOCH_FORMATS.map((item) => (
+                  <option key={item.id} value={item.id}>{item.label}</option>
+                ))}
+              </select>
+            </div>
             {result.ok ? (
-              <p className="text-xs text-muted-foreground" role="status">{describeSource(result, localZone)}</p>
+              <p className="text-xs text-muted-foreground" role="status">
+                {epochNote ?? describeSource(result, localZone)}
+              </p>
             ) : (
               <div className="workspace-notice" data-tone="error" role="alert">{"error" in result && result.error}</div>
             )}
@@ -178,6 +242,17 @@ export function TimestampConverter() {
                 <ResultRow key={row.label} label={row.label} value={row.value} />
               ))}
             </dl>
+          )}
+
+          {result.ok && (
+            <section aria-labelledby="timestamp-other-epochs" className="space-y-2">
+              <h3 id="timestamp-other-epochs" className="text-xs font-medium text-muted-foreground">Other epochs</h3>
+              <dl className="space-y-1.5">
+                {EPOCH_FORMATS.map((item) => (
+                  <ResultRow key={item.id} label={item.label} title={item.hint} value={epochValue(result.ms, item.id)} />
+                ))}
+              </dl>
+            </section>
           )}
         </CardContent>
       </Card>

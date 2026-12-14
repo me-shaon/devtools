@@ -621,7 +621,8 @@ code, pre, kbd, samp, .font-mono { font-family: var(--font-code); font-feature-s
 .command-surface .modal-header input:focus-visible { outline: none; box-shadow: none; border: 0; font-size: 15px; }
 /* Regex Tester: the highlight layer sits behind a transparent textarea. Both wrap the same way
    and reserve the same scrollbar gutter, so the marks line up with the text. */
-.toolbar-actions:has(> .regex-fields) { flex: 1; min-width: 0; }
+.toolbar-actions:has(> .regex-fields), .toolbar-actions:has(> .cipher-fields) { flex: 1; min-width: 0; }
+.cipher-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; }
 .regex-fields { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .regex-field { flex: 2 1 260px; display: flex; align-items: center; gap: 4px; min-width: 0; font: 12px var(--font-code); color: hsl(var(--muted-foreground)); }
 .regex-field + .regex-field { flex: 1 1 200px; }
@@ -675,3 +676,148 @@ code, pre, kbd, samp, .font-mono { font-family: var(--font-code); font-feature-s
 .format-toolbar-divider { width: 1px; height: 16px; margin: 0 6px; background: hsl(var(--border)); }
 .format-button[aria-pressed="true"] { color: hsl(var(--primary)); background: hsl(var(--primary) / .12); }
 .format-button[aria-pressed="true"]:hover { color: hsl(var(--primary)); background: hsl(var(--primary) / .18); }
+/* Hex Viewer: a virtual grid with absolutely placed rows of a fixed 20 px height. */
+.hex-grid { flex: 1; min-height: 0; overflow: auto; font: 12px/20px var(--font-code); cursor: default; user-select: none; }
+.hex-grid:focus-visible { outline-offset: -2px; }
+.hex-spacer { position: relative; }
+.hex-row { position: absolute; left: 0; height: 20px; display: flex; gap: 2ch; padding: 0 16px; white-space: pre; }
+.hex-offset { color: hsl(var(--muted-foreground)); }
+.hex-cells { display: inline-block; flex-shrink: 0; }
+.hex-byte[data-hover], .hex-char[data-hover] { background: hsl(var(--primary) / .14); }
+.dark .hex-byte[data-hover], .dark .hex-char[data-hover] { background: hsl(var(--primary) / .24); }
+.hex-byte[data-selected], .hex-char[data-selected], .hex-gap[data-selected] { background: hsl(var(--primary) / .3); color: hsl(var(--foreground)); }
+.hex-grid:focus-visible :is(.hex-byte, .hex-char, .hex-gap)[data-selected] { background: hsl(var(--primary) / .42); }
+.hex-values { display: flex; flex-wrap: wrap; flex-shrink: 0; gap: 4px 16px; padding: 7px 16px; border-top: 1px solid hsl(var(--border) / .7); font-size: 11px; min-height: 32px; }
+.hex-values > div { display: flex; gap: 6px; min-width: 0; }
+.hex-values dt { color: hsl(var(--muted-foreground)); }
+.hex-values dd { font-family: var(--font-code); }
+/* File Inspector: a virtual list of strings with absolutely placed rows of a fixed 22 px height. */
+.strings-list { flex: 1; min-height: 0; overflow: auto; font: 12px/22px var(--font-code); }
+.strings-list:focus-visible { outline-offset: -2px; }
+.strings-row { position: absolute; left: 0; right: 0; height: 22px; display: flex; gap: 2ch; padding: 0 16px; white-space: pre; }
+.strings-row > :not(:last-child) { flex-shrink: 0; }
+.file-summary-row { grid-template-columns: 72px 1fr auto; }
+/* Extractor: kind checkboxes, collapsible result groups and hit rows. */
+.extract-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; min-width: 0; font-size: 12px; }
+.extract-kinds label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.extract-group + .extract-group { border-top: 1px solid hsl(var(--border) / .5); }
+.extract-group-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 2px; padding: 4px 12px 4px 8px; background: var(--surface-editor); }
+.extract-group-toggle { display: inline-flex; flex: 1; min-width: 0; align-items: center; gap: 6px; padding: 4px; border-radius: 5px; font-size: 12px; font-weight: 600; text-align: left; }
+.extract-group-toggle:hover { background: hsl(var(--accent)); }
+.extract-count { color: hsl(var(--muted-foreground)); font-weight: 400; font-variant-numeric: tabular-nums; }
+.extract-hits { padding: 0 0 8px; font: 12px/24px var(--font-code); }
+.extract-hits li { display: flex; align-items: baseline; gap: 12px; padding: 0 16px 0 30px; }
+.extract-hit { min-width: 0; overflow-wrap: anywhere; text-align: left; border-radius: 3px; }
+.extract-hit:hover { color: hsl(var(--primary)); text-decoration: underline; }
+.extract-meta { flex-shrink: 0; color: hsl(var(--muted-foreground)); font-family: var(--font-ui); font-size: 11px; }
+.extract-line { margin-left: auto; }
+.extract-more { color: hsl(var(--muted-foreground)); font-family: var(--font-ui); }
+/* Group actions show on hover or focus, so the same two labels do not repeat down the list. */
+.extract-group-header .copy-button { opacity: 0; }
+.extract-group:hover .copy-button, .extract-group-header:focus-within .copy-button, .extract-group-header .copy-button[data-copied] { opacity: 1; }
+/* Classic Ciphers: brute-force results. A row applies its key on click. */
+.brute-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.brute-table th { position: sticky; top: 0; padding: 6px 16px; background: var(--surface-editor); color: hsl(var(--muted-foreground)); font-weight: 500; text-align: left; }
+.brute-table td { padding: 3px 16px; border-top: 1px solid hsl(var(--border) / .5); font-family: var(--font-code); white-space: nowrap; }
+.brute-table tbody tr { cursor: pointer; }
+.brute-table tbody tr:hover { background: hsl(var(--accent)); }
+.brute-table td button { min-width: 3ch; border-radius: 3px; color: hsl(var(--primary)); text-align: left; }
+.brute-table td button:hover { text-decoration: underline; }
+.brute-preview { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.proto-fields tbody tr { cursor: default; }
+.proto-fields th, .proto-fields td { padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+/* The value column takes the space left, and long readings shrink to fit it. */
+.proto-fields td.proto-value { width: 100%; max-width: 0; }
+.proto-fields .proto-value > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.proto-fields .proto-value > span { display: block; }
+.proto-fields .format-select { font-family: var(--font-code); }
+.pgp-form { display: flex; flex-direction: column; gap: 12px; min-height: 100%; padding: 12px 16px 16px; }
+.pgp-field { display: flex; flex-direction: column; gap: 4px; }
+.pgp-field > label { font-size: 12px; font-weight: 500; color: hsl(var(--muted-foreground)); }
+.pgp-grow { flex: 1; }
+.pgp-textarea { width: 100%; min-height: 76px; resize: vertical; padding: 6px 8px; border: 1px solid hsl(var(--input)); border-radius: 5px; background: transparent; color: hsl(var(--foreground)); font: 12px/18px var(--font-code); word-break: break-all; }
+.pgp-grow .pgp-textarea { flex: 1; min-height: 140px; }
+.pgp-textarea::placeholder { color: hsl(var(--muted-foreground)); font-family: var(--font-ui); }
+/* Recipe: operations and steps side by side, stacked when the pane is narrow. */
+.recipe-builder { container-type: size; height: 100%; }
+.recipe-builder-grid { height: 100%; display: grid; grid-template-columns: minmax(170px, 34%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.recipe-builder-grid > .editor-pane { min-height: 0; }
+.recipe-builder-grid > .editor-pane:first-child { border-right: 1px solid hsl(var(--border) / .7); }
+@container (max-width: 560px) { .recipe-builder-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(140px, 36%) minmax(0, 1fr); } .recipe-builder-grid > .editor-pane:first-child { border-right: 0; border-bottom: 1px solid hsl(var(--border) / .7); } }
+.recipe-ops { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.recipe-search { display: flex; align-items: center; gap: 6px; margin: 8px 10px 4px; padding: 0 8px; height: 28px; border: 1px solid hsl(var(--input)); border-radius: 6px; color: hsl(var(--muted-foreground)); }
+.recipe-search:focus-within { border-color: hsl(var(--ring)); }
+.recipe-search input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: hsl(var(--foreground)); font-size: 12px; }
+.recipe-op-scroll { flex: 1; min-height: 0; overflow: auto; padding: 4px 6px 12px; }
+.recipe-op-scroll h3 { position: sticky; top: -4px; z-index: 1; margin: 6px 0 2px; padding: 4px 6px; background: var(--surface-editor); color: hsl(var(--muted-foreground)); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.recipe-op { display: block; width: 100%; padding: 4px 8px; border-radius: 5px; text-align: left; font-size: 12.5px; cursor: grab; }
+.recipe-op:hover { background: hsl(var(--muted)); }
+.recipe-op:active { cursor: grabbing; }
+.recipe-muted { color: hsl(var(--muted-foreground)); font-size: 12px; }
+.recipe-op-scroll > .recipe-muted { padding: 8px; }
+.recipe-steps { container-type: inline-size; display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+@container (max-width: 340px) { .recipe-step-ms { display: none; } }
+.recipe-step { position: relative; border: 1px solid hsl(var(--border)); border-radius: 8px; background: var(--surface-raised); padding: 6px 8px 8px; cursor: default; }
+.recipe-step:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 1px; }
+.recipe-step[aria-current="true"] { border-color: hsl(var(--primary)); box-shadow: 0 0 0 1px hsl(var(--primary)); }
+.recipe-step[data-failed] { border-color: hsl(var(--destructive)); }
+.recipe-step[data-off] .recipe-step-name, .recipe-step[data-off] .recipe-step-args, .recipe-step[data-dim] > * { opacity: .55; }
+.recipe-step[data-drop="before"]::before, .recipe-step[data-drop="after"]::after { content: ''; position: absolute; left: 4px; right: 4px; height: 2px; border-radius: 2px; background: hsl(var(--primary)); }
+.recipe-step[data-drop="before"]::before { top: -6px; }
+.recipe-step[data-drop="after"]::after { bottom: -6px; }
+.recipe-step-head { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.recipe-grip { display: inline-flex; color: hsl(var(--muted-foreground)); cursor: grab; }
+.recipe-step-index { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); font-size: 11px; font-variant-numeric: tabular-nums; }
+.recipe-step-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
+.recipe-step-ms { color: hsl(var(--muted-foreground)); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.recipe-step .icon-button, .recipe-saved .icon-button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 5px; color: hsl(var(--muted-foreground)); }
+.recipe-step .icon-button:hover:not(:disabled), .recipe-saved .icon-button:hover { background: hsl(var(--muted)); color: hsl(var(--foreground)); }
+.recipe-step .icon-button:disabled { opacity: .35; }
+.recipe-switch { position: relative; flex-shrink: 0; width: 26px; height: 15px; margin: 0 4px; border-radius: 8px; background: hsl(var(--input)); transition: background-color .15s; }
+.recipe-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: hsl(var(--background)); box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: transform .15s; }
+.recipe-switch[aria-checked="true"] { background: hsl(var(--primary)); }
+.recipe-switch[aria-checked="true"]::after { transform: translateX(11px); }
+.recipe-step-args { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 6px 0 0 26px; }
+.recipe-arg { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: hsl(var(--muted-foreground)); }
+.recipe-arg input:not([type="checkbox"]) { height: 24px; min-width: 0; width: 7em; padding: 0 6px; border: 1px solid hsl(var(--input)); border-radius: 5px; background: transparent; color: hsl(var(--foreground)); font-size: 12px; }
+.recipe-arg-wide { flex: 1 1 180px; }
+.recipe-arg-wide input:not([type="checkbox"]) { flex: 1; width: auto; }
+.recipe-arg-check input { accent-color: hsl(var(--primary)); }
+.recipe-step-error { margin: 6px 0 0 26px; color: hsl(var(--destructive)); font-size: 12px; }
+.recipe-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 20px; text-align: center; color: hsl(var(--muted-foreground)); }
+.recipe-empty > p { color: hsl(var(--foreground)); font-weight: 500; }
+.recipe-empty > span { max-width: 340px; font-size: 12px; }
+.recipe-examples { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 360px; margin-top: 12px; }
+.recipe-examples button, .recipe-suggestions button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 8px 10px; border: 1px solid hsl(var(--border)); border-radius: 7px; text-align: left; font-size: 12px; }
+.recipe-examples button:hover, .recipe-suggestions button:hover { border-color: hsl(var(--primary) / .6); background: hsl(var(--primary) / .04); }
+.recipe-examples strong, .recipe-suggestions strong { color: hsl(var(--foreground)); font-weight: 500; }
+.recipe-examples span, .recipe-suggestions span { color: hsl(var(--muted-foreground)); }
+.recipe-suggestions span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-code); font-size: 11.5px; }
+.recipe-toolbar-item { position: relative; }
+.recipe-popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; display: flex; flex-direction: column; gap: 8px; width: min(380px, calc(100vw - 32px)); padding: 10px; border-radius: 8px; background: hsl(var(--popover)); color: hsl(var(--popover-foreground)); box-shadow: 0 0 0 1px hsl(var(--foreground) / .1), 0 10px 30px rgb(0 0 0 / .18); }
+.recipe-suggestions { display: flex; flex-direction: column; gap: 6px; }
+.recipe-save { display: flex; gap: 6px; }
+.recipe-save input { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid hsl(var(--input)); border-radius: 5px; background: transparent; font-size: 12px; }
+.recipe-saved { display: flex; flex-direction: column; max-height: 280px; overflow: auto; }
+.recipe-saved li { display: flex; align-items: center; gap: 4px; }
+.recipe-saved-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px 8px; border-radius: 5px; text-align: left; font-size: 12.5px; }
+.recipe-saved-name:hover { background: hsl(var(--muted)); }
+.recipe-io { height: 100%; }
+.recipe-io > .editor-resize::after { inset: -3px 0; }
+.recipe-output-error { display: flex; flex-direction: column; gap: 4px; margin: 12px 16px; padding: 10px 12px; border-radius: 7px; background: hsl(var(--destructive) / .08); color: hsl(var(--destructive)); font-size: 12px; }
+.format-select { height: 24px; padding: 0 22px 0 6px; border: 1px solid hsl(var(--input)); border-radius: 5px; background-color: transparent; color: hsl(var(--foreground)); font-size: 12px; }
+.format-select option { background: var(--surface-editor); }
+.classic-fields > .indent-control:first-child { padding-left: 0; border-left: 0; }
+/* Charset Converter: hex and read-back text stacked in the output pane, and the list of fixes. */
+.charset-select { max-width: 220px; }
+.charset-output { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.charset-block { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.charset-block + .charset-block { border-top: 1px solid hsl(var(--border) / .5); }
+.charset-block-header { display: flex; align-items: center; justify-content: space-between; min-height: 30px; padding: 2px 10px 0 16px; font-size: 12px; color: hsl(var(--muted-foreground)); }
+.charset-block .code-textarea { padding-top: 4px; }
+.charset-fixes { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.charset-fixes button { width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid hsl(var(--border)); border-radius: 6px; text-align: left; }
+.charset-fixes button:hover { background: hsl(var(--accent)); }
+.charset-fixes li:first-child button { border-color: hsl(var(--primary) / .6); }
+.charset-fix-text { font: 13px/20px var(--font-code); color: hsl(var(--foreground)); white-space: pre-wrap; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.charset-fix-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: hsl(var(--muted-foreground)); }

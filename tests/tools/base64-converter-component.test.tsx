@@ -1,3 +1,4 @@
+import { zipSync } from "fflate";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -88,6 +89,17 @@ describe("Base64Converter", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent('Invalid Base32 character "1" at position 5.');
   });
 
+  it("names a saved file by its detected type", async () => {
+    render(<Base64Converter />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Decode" }));
+    const box = await screen.findByPlaceholderText(/Enter Base64 string/);
+    const docx = zipSync({ "[Content_Types].xml": new Uint8Array(1), "word/document.xml": new Uint8Array(1) });
+    fireEvent.change(box, { target: { value: Buffer.from(docx).toString("base64") } });
+    fireEvent.click(await screen.findByRole("button", { name: /Save as file/ }));
+    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
+    expect(saveFile.mock.calls[0][1]).toBe("decoded.docx");
+  });
+
   it("saves a decoded data URI as a file", async () => {
     render(<Base64Converter />);
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Decode" }));
@@ -146,5 +158,47 @@ describe("Base64Converter", () => {
     fireEvent.click(screen.getByRole("button", { name: "Decode it" }));
     expect(screen.getByRole("tab", { name: "Basic auth" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Aladdin")).toBeInTheDocument();
+  });
+  it("encodes Base58 from the Other list", async () => {
+    render(<Base64Converter />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Other" }));
+    expect(screen.getByRole("combobox", { name: "Other encoding" })).toHaveValue("base58");
+    expect(screen.queryByRole("switch", { name: /URL-safe/ })).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("Enter text to encode to Base58..."), {
+      target: { value: "Hello World!" },
+    });
+    const output = await screen.findByLabelText("Base58");
+    await waitFor(() => expect(output).toHaveValue("2NEpo7TZRRrLZSi2U"));
+  });
+
+  it("decodes Base45 (RFC 9285)", async () => {
+    render(<Base64Converter />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Other" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Other encoding" }), { target: { value: "base45" } });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Decode" }));
+    const box = await screen.findByPlaceholderText("Enter Base45 string to decode...");
+    fireEvent.change(box, { target: { value: "QED8WEX0" } });
+    expect(await screen.findByDisplayValue("ietf!")).toBeInTheDocument();
+  });
+
+  it("shows one alert for invalid Base58", async () => {
+    render(<Base64Converter />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Other" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Decode" }));
+    const box = await screen.findByPlaceholderText("Enter Base58 string to decode...");
+    fireEvent.change(box, { target: { value: "2NEpo7TZRRrLZSi2U" } });
+    expect(await screen.findByDisplayValue("Hello World!")).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "2NE0" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent('Invalid Base58 character "0" at position 4.');
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByDisplayValue("Hello World!")).toBeNull();
+  });
+
+  it("reports Z85 input that is not whole 4-byte groups", async () => {
+    render(<Base64Converter />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Other" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Other encoding" }), { target: { value: "z85" } });
+    fireEvent.change(screen.getByPlaceholderText("Enter text to encode to Z85..."), { target: { value: "abc" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Z85 needs a byte count that is a multiple of 4.");
   });
 });
