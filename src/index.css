@@ -621,7 +621,8 @@ code, pre, kbd, samp, .font-mono { font-family: var(--font-code); font-feature-s
 .command-surface .modal-header input:focus-visible { outline: none; box-shadow: none; border: 0; font-size: 15px; }
 /* Regex Tester: the highlight layer sits behind a transparent textarea. Both wrap the same way
    and reserve the same scrollbar gutter, so the marks line up with the text. */
-.toolbar-actions:has(> .regex-fields) { flex: 1; min-width: 0; }
+.toolbar-actions:has(> .regex-fields), .toolbar-actions:has(> .cipher-fields) { flex: 1; min-width: 0; }
+.cipher-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; }
 .regex-fields { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .regex-field { flex: 2 1 260px; display: flex; align-items: center; gap: 4px; min-width: 0; font: 12px var(--font-code); color: hsl(var(--muted-foreground)); }
 .regex-field + .regex-field { flex: 1 1 200px; }

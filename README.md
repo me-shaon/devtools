@@ -170,7 +170,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 - **Unit Converter** - Convert length, weight, temperature, and data units, and latitude/longitude between decimal degrees, DMS, DDM, and geohash
 - **chmod Calculator** - Set file permissions with checkboxes, octal, or `rwx` text, apply expressions such as `u+x`, and see the chmod commands, a plain-English summary, and umask defaults
 - **Checksum** - Calculate six common CRC variants from text, hex bytes, or a file, validate or append Luhn check digits, and validate IBANs
-- **Text Encryption** - Encrypt and decrypt text with a password using AES-256-GCM, or in the `openssl enc` format
+- **Text Encryption** - Encrypt and decrypt text with a password using AES-256-GCM, or in the `openssl enc` format. Raw key mode takes a hex key and IV for AES (CBC, CTR, GCM, ECB), ChaCha20, ChaCha20-Poly1305, XChaCha20-Poly1305, DES, 3DES and RC4
 
 ## Development
 
