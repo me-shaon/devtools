@@ -94,6 +94,31 @@ describe("Recipe", () => {
     await waitFor(() => expect(output().value).toBe('{"a":1}'));
   });
 
+  it("puts a Magic chain before a step that fails and keeps the other steps", async () => {
+    render(<Recipe />);
+    typeInput(GZIP_JSON);
+    add("JSON format");
+    fireEvent.click(screen.getByRole("button", { name: "Magic" }));
+    const popover = screen.getByRole("dialog", { name: "Magic suggestions" });
+    const suggestion = await within(popover).findByRole("button", { name: /^From Base64 → Gunzip/ });
+    expect(popover).toHaveTextContent("Step 1 fails. A chain goes in before it.");
+    fireEvent.click(suggestion);
+    expect(steps().map((s) => s.getAttribute("aria-label"))).toEqual(["Step 1: From Base64", "Step 2: Gunzip", "Step 3: JSON format"]);
+    await waitFor(() => expect(output().value).toBe('{\n  "a": 1\n}'));
+  });
+
+  it("starts Magic from the output of a step that was added a moment ago", async () => {
+    render(<Recipe />);
+    typeInput(GZIP_JSON);
+    add("From Base64");
+    // No wait here: the live run has not seen the new step yet.
+    fireEvent.click(screen.getByRole("button", { name: "Magic" }));
+    const popover = screen.getByRole("dialog", { name: "Magic suggestions" });
+    fireEvent.click(await within(popover).findByRole("button", { name: /^Gunzip/ }));
+    expect(steps().map((s) => s.getAttribute("aria-label"))).toEqual(["Step 1: From Base64", "Step 2: Gunzip"]);
+    await waitFor(() => expect(output().value).toBe('{"a":1}'));
+  });
+
   it("says when the input is plain text already", async () => {
     render(<Recipe />);
     typeInput("The quick brown fox jumps over the lazy dog.");

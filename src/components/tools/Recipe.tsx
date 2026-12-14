@@ -31,7 +31,7 @@ const EXAMPLES: RecipeExample[] = [
 const FAQ_ITEMS: ToolFaqItem[] = [
   { q: "How does a recipe work?", a: "Each step takes the output of the step before it. The first step takes the input. The output updates as you type. A step that fails stops the run and shows its error." },
   { q: "How do I change the order of steps?", a: "Drag a step by its handle. Or focus a step and press Alt+Up or Alt+Down. Delete removes the focused step." },
-  { q: "What does Magic do?", a: "Magic tries the decoders that match the data, up to three in a row. It scores each result by printable characters, valid JSON or XML, English letter frequencies and entropy, and shows the best chains. It stops after 200 tries or half a second. Click a chain to add it to the recipe." },
+  { q: "What does Magic do?", a: "Magic tries the decoders that match the data, up to three in a row. It scores each result by printable characters, valid JSON or XML, English letter frequencies and entropy, and shows the best chains. It stops after 200 tries or half a second. Click a chain to add it after the steps. When a step fails, Magic reads the data that reaches that step, and the chain goes in before it." },
   { q: "Text or bytes?", a: "Steps pass text or bytes. Text becomes UTF-8 bytes when a step needs bytes, and bytes become text when a step needs text. When the output is not valid UTF-8, the output pane shows it as hex." },
   { q: "Are my keys saved?", a: "No. Save, Copy recipe and the recipe kept for the next visit hold only the steps and their options. Keys are left out, so enter them again after a load. The input is never saved." },
   { q: "Can I see the result of one step?", a: "Yes. Click a step, or focus it and press Enter. The output pane then shows that step's output. Click the step again to see the last output." },
@@ -48,6 +48,12 @@ function readCurrent(): Step[] {
 }
 
 type PopoverId = "magic" | "save" | "load";
+
+/** A Magic result with the place its chains go: before the step that fails, or null for the end. */
+interface MagicFound {
+  result: MagicResult;
+  insertAt: number | null;
+}
 
 /** A small panel under a toolbar button. Escape or a click outside closes it. */
 function ToolbarPopover({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
@@ -94,7 +100,7 @@ export function Recipe() {
   const [run, setRun] = useState<RecipeRun | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [popover, setPopover] = useState<PopoverId | null>(null);
-  const [magic, setMagic] = useState<MagicResult | "running" | null>(null);
+  const [magic, setMagic] = useState<MagicFound | "running" | null>(null);
   const [saved, setSaved] = useState<SavedRecipe[]>(() => loadSavedRecipes());
   const [saveName, setSaveName] = useState("");
   const [hexView, setHexView] = useState<boolean | null>(null);
@@ -179,16 +185,29 @@ export function Recipe() {
     magicAbort.current?.abort();
     const controller = new AbortController();
     magicAbort.current = controller;
-    // Magic starts from the last output, so its chain can follow the steps already there.
-    const from = run && run.failedAt === undefined && run.output && !stale ? run.output : inputData;
+    // Run the steps as they are now. The live run can be behind, or can have a step that fails.
+    // Magic starts from the last good output, and its chain goes in at that place.
+    let from = inputData;
+    let insertAt: number | null = null;
+    try {
+      const current = await runRecipe(inputData, steps, { signal: controller.signal });
+      if (current.failedAt === undefined) {
+        from = current.output ?? inputData;
+      } else {
+        insertAt = current.failedAt;
+        from = current.results[current.failedAt - 1]?.output ?? inputData;
+      }
+    } catch (e) {
+      if (e instanceof RunAborted) return;
+      insertAt = 0;
+    }
     const result = await runMagic(from, { signal: controller.signal });
-    if (!controller.signal.aborted) setMagic(result);
+    if (!controller.signal.aborted) setMagic({ result, insertAt });
   };
 
   const applyMagic = (chain: { opId: string; args: Record<string, unknown> }[]) => {
-    const fromOutput = run && run.failedAt === undefined && !stale;
-    const base = fromOutput ? steps : [];
-    updateSteps([...base, ...chain.map((s) => createStep(s.opId, s.args))]);
+    const at = Math.min(typeof magic === "object" && magic?.insertAt != null ? magic.insertAt : steps.length, steps.length);
+    updateSteps([...steps.slice(0, at), ...chain.map((s) => createStep(s.opId, s.args)), ...steps.slice(at)]);
     setSelected(null);
     closePopover();
   };
@@ -286,13 +305,15 @@ export function Recipe() {
 
   const magicPanel = () => {
     if (magic === "running" || magic === null) return <p className="recipe-muted" role="status">Trying decoders…</p>;
-    if (!magic.suggestions.length) {
-      return <p className="recipe-muted" role="status">{magic.inputScore >= 60 ? "Looks like plain text already." : "No decoder gave readable output."}</p>;
+    const { result, insertAt } = magic;
+    if (!result.suggestions.length) {
+      return <p className="recipe-muted" role="status">{result.inputScore >= 60 ? "Looks like plain text already." : "No decoder gave readable output."}</p>;
     }
     return (
       <>
+        {insertAt !== null && <p className="recipe-muted">{`Step ${insertAt + 1} fails. A chain goes in before it.`}</p>}
         <ul className="recipe-suggestions">
-          {magic.suggestions.map((s, i) => (
+          {result.suggestions.map((s, i) => (
             <li key={i}>
               <button type="button" onClick={() => applyMagic(s.steps)}>
                 <strong>{chainName(s.steps)}</strong>
@@ -301,7 +322,7 @@ export function Recipe() {
             </li>
           ))}
         </ul>
-        <p className="recipe-muted">{`${magic.tries} ${magic.tries === 1 ? "try" : "tries"} in ${Math.round(magic.ms)} ms`}</p>
+        <p className="recipe-muted">{`${result.tries} ${result.tries === 1 ? "try" : "tries"} in ${Math.round(result.ms)} ms`}</p>
       </>
     );
   };
