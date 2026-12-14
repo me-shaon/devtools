@@ -7,7 +7,13 @@ import {
   decodeBackslash,
   decodeBinary,
   decodeNato,
+  decodeBacon,
+  decodeBraille,
+  decodeMorse,
+  encodeBacon,
   encodeBinary,
+  encodeBraille,
+  encodeMorse,
   encodeNato,
   decodeHex,
   decodeHtml,
@@ -277,5 +283,158 @@ describe("NATO phonetic alphabet", () => {
   it("round trips text except letter case", () => {
     expect(decodeNato(encodeNato("Ab9"))).toEqual({ ok: true, value: "AB9" });
     expect(decodeNato(encodeNato('x-1, "ü"\nz 😀'))).toEqual({ ok: true, value: 'X-1, "ü"\nZ 😀' });
+  });
+});
+
+// Morse codes follow ITU-R M.1677-1. The marks ! & ; _ $ are common non-ITU
+// additions, with the codes from the Wikipedia "Morse code" table.
+describe("Morse code", () => {
+  it("encodes letters and words", () => {
+    expect(encodeMorse("SOS")).toEqual({ ok: true, value: "... --- ..." });
+    expect(encodeMorse("HI YOU")).toEqual({ ok: true, value: ".... .. / -.-- --- ..-" });
+    expect(encodeMorse("sos")).toEqual({ ok: true, value: "... --- ..." });
+  });
+
+  it("encodes digits and punctuation", () => {
+    expect(encodeMorse("73")).toEqual({ ok: true, value: "--... ...--" });
+    expect(encodeMorse("a@b.c")).toEqual({ ok: true, value: ".- .--.-. -... .-.-.- -.-." });
+    expect(encodeMorse("!&;_$")).toEqual({ ok: true, value: "-.-.-- .-... -.-.-. ..--.- ...-..-" });
+  });
+
+  it("keeps line breaks and joins runs of spaces", () => {
+    expect(encodeMorse("a  b\nc")).toEqual({ ok: true, value: ".- / -...\n-.-." });
+  });
+
+  it("uses custom symbols", () => {
+    expect(encodeMorse("SOS HI", { dot: "·", dash: "−", letterGap: "  ", wordGap: " | " })).toEqual({
+      ok: true,
+      value: "···  −−−  ··· | ····  ··",
+    });
+  });
+
+  it("names a character it cannot encode", () => {
+    expect(encodeMorse("a#")).toMatchObject({ ok: false, error: expect.stringMatching(/"#"/) });
+  });
+
+  it("decodes letters and word gaps", () => {
+    expect(decodeMorse("... --- ...")).toEqual({ ok: true, value: "SOS" });
+    expect(decodeMorse(".... .. / -.-- --- ..-")).toEqual({ ok: true, value: "HI YOU" });
+    expect(decodeMorse(".... ..   -.-- --- ..-")).toEqual({ ok: true, value: "HI YOU" });
+    expect(decodeMorse(".-\n-...")).toEqual({ ok: true, value: "A\nB" });
+  });
+
+  it("accepts other dot and dash glyphs", () => {
+    expect(decodeMorse("··· −−− ···")).toEqual({ ok: true, value: "SOS" });
+    expect(decodeMorse("••• ___ •••")).toEqual({ ok: true, value: "SOS" });
+  });
+
+  it("decodes custom symbols", () => {
+    expect(decodeMorse("xxx yyy xxx | xxxx xx", { dot: "x", dash: "y", wordGap: " | " })).toEqual({ ok: true, value: "SOS HI" });
+  });
+
+  it("names an unknown code", () => {
+    expect(decodeMorse("... .-.-.-.-")).toMatchObject({ ok: false, error: expect.stringContaining('".-.-.-.-"') });
+  });
+
+  it("rejects a dot that equals the dash", () => {
+    expect(encodeMorse("a", { dot: "x", dash: "x" }).ok).toBe(false);
+    expect(decodeMorse("x", { dot: "", dash: "x" }).ok).toBe(false);
+  });
+
+  it("round trips every character in the table", () => {
+    const all = "ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789 .,?'!/()&:;=+-_\"$@";
+    const encoded = encodeMorse(all);
+    expect(encoded.ok).toBe(true);
+    if (encoded.ok) expect(decodeMorse(encoded.value)).toEqual({ ok: true, value: all });
+  });
+});
+
+// Bacon tables from the Wikipedia "Bacon's cipher" article.
+describe("Bacon cipher", () => {
+  it("gives each letter its own code in the 26-letter variant", () => {
+    expect(encodeBacon("ab", "26")).toBe("AAAAA AAAAB");
+    expect(encodeBacon("IJUVZ", "26")).toBe("ABAAA ABAAB BABAA BABAB BBAAB");
+  });
+
+  it("merges I/J and U/V in the 24-letter variant", () => {
+    expect(encodeBacon("J", "24")).toBe(encodeBacon("I", "24"));
+    expect(encodeBacon("IJKUVWZ", "24")).toBe("ABAAA ABAAA ABAAB BAABB BAABB BABAA BABBB");
+  });
+
+  it("keeps characters other than letters", () => {
+    expect(encodeBacon("a b!", "26")).toBe("AAAAA  AAAAB!");
+    expect(encodeBacon("a\nb", "26")).toBe("AAAAA\nAAAAB");
+  });
+
+  it("decodes A/B and 0/1 and ignores other characters", () => {
+    expect(decodeBacon("aaaaaaaaab", "26")).toEqual({ ok: true, value: "AB" });
+    expect(decodeBacon("00000 00001", "26")).toEqual({ ok: true, value: "AB" });
+    expect(decodeBacon("AAAAA, AAAAB!", "26")).toEqual({ ok: true, value: "AB" });
+    expect(decodeBacon("ABAAA BAABB BABBB", "24")).toEqual({ ok: true, value: "IUZ" });
+  });
+
+  it("reports a count that is not a multiple of 5", () => {
+    expect(decodeBacon("AAAA", "26")).toMatchObject({ ok: false, error: expect.stringMatching(/4/) });
+  });
+
+  it("names a group past the last letter", () => {
+    expect(decodeBacon("BBBBB", "26")).toMatchObject({ ok: false, error: expect.stringContaining("BBBBB") });
+    expect(decodeBacon("BBAAA", "24")).toMatchObject({ ok: false, error: expect.stringContaining("BBAAA") });
+    expect(decodeBacon("BBAAA", "26")).toEqual({ ok: true, value: "Y" });
+  });
+
+  it("round trips letters", () => {
+    expect(decodeBacon(encodeBacon("The quick brown fox", "26"), "26")).toEqual({ ok: true, value: "THEQUICKBROWNFOX" });
+  });
+});
+
+// Cells from the liblouis Unified English Braille grade 1 tables (en-ueb-g1.ctb,
+// en-ueb-chardefs.uti). Unicode cells checked with Python unicodedata names.
+describe("Braille", () => {
+  it("encodes capitals and numbers", () => {
+    expect(encodeBraille("Hi 5")).toBe("⠠⠓⠊ ⠼⠑");
+    expect(encodeBraille("hello world 123")).toBe("⠓⠑⠇⠇⠕ ⠺⠕⠗⠇⠙ ⠼⠁⠃⠉");
+    expect(encodeBraille("xyz 0")).toBe("⠭⠽⠵ ⠼⠚");
+  });
+
+  it("encodes punctuation", () => {
+    expect(encodeBraille("Hi, you! ok? it's a-b; c: d.")).toBe("⠠⠓⠊⠂ ⠽⠕⠥⠖ ⠕⠅⠦ ⠊⠞⠄⠎ ⠁⠤⠃⠆ ⠉⠒ ⠙⠲");
+  });
+
+  it("keeps a decimal point or comma inside a number", () => {
+    expect(encodeBraille("1.5")).toBe("⠼⠁⠲⠑");
+    expect(encodeBraille("1,000")).toBe("⠼⠁⠂⠚⠚⠚");
+    expect(encodeBraille("1.")).toBe("⠼⠁⠲");
+  });
+
+  it("ends a number before the letters a to j", () => {
+    expect(encodeBraille("5a")).toBe("⠼⠑⠰⠁");
+    expect(encodeBraille("5k")).toBe("⠼⠑⠅");
+    expect(encodeBraille("5A")).toBe("⠼⠑⠠⠁");
+  });
+
+  it("keeps characters it has no cell for", () => {
+    expect(encodeBraille("a@b\nc")).toBe("⠁@⠃\n⠉");
+  });
+
+  it("decodes letters, capitals, numbers, and punctuation", () => {
+    expect(decodeBraille("⠠⠓⠊ ⠼⠑")).toEqual({ ok: true, value: "Hi 5" });
+    expect(decodeBraille("⠼⠁⠲⠑ ⠼⠑⠰⠁")).toEqual({ ok: true, value: "1.5 5a" });
+    expect(decodeBraille("⠠⠠⠓⠊ ⠁")).toEqual({ ok: true, value: "HI a" });
+    expect(decodeBraille("⠁\u2800⠃")).toEqual({ ok: true, value: "a b" });
+  });
+
+  it("names an unknown cell", () => {
+    expect(decodeBraille("⠁⠿")).toMatchObject({ ok: false, error: expect.stringContaining("⠿") });
+  });
+
+  it("reports a number sign without a digit", () => {
+    expect(decodeBraille("⠼⠅")).toMatchObject({ ok: false, error: expect.stringMatching(/number sign/i) });
+    expect(decodeBraille("⠠ ")).toMatchObject({ ok: false, error: expect.stringMatching(/capital sign/i) });
+  });
+
+  it("round trips text", () => {
+    const text = "Hello World 123, 4.5 and 6a! It's 7B?\nline-two; end: 0.";
+    expect(decodeBraille(encodeBraille(text))).toEqual({ ok: true, value: text });
   });
 });

@@ -114,7 +114,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 - **URL Encoder** - Encode and decode URLs, and parse a URL into editable parts and query parameters. Unwrap Safe Links, Proofpoint, and other redirect links without opening them
 - **CSV to JSON** - Bidirectional CSV and JSON conversion with custom delimiters and nested key flattening
 - **Config Converter** - Convert between JSON, YAML, TOML, .env, Java .properties, TOON, and XML files, including multi-document YAML and XML attributes, and see how many LLM tokens TOON saves against JSON
-- **Escape Tools** - Escape and unescape HTML entities, backslash strings, Unicode, hex, and binary. Spell text with the NATO phonetic alphabet. Convert domain names to and from Punycode
+- **Escape Tools** - Escape and unescape HTML entities, backslash strings, Unicode, hex, and binary. Spell text with the NATO phonetic alphabet. Convert text to and from Morse code, the Bacon cipher, and braille. Convert domain names to and from Punycode
 - **HTML to JSX** - Convert HTML markup into React JSX
 - **SVG to CSS** - Shrink an SVG with SVGO, then turn it into a small data URI and ready CSS for backgrounds and masks
 - **PHP Tools** - Convert serialize() data, session data, and PHP arrays to JSON and back, and repair broken string lengths

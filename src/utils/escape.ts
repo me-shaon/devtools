@@ -1,7 +1,7 @@
 /**
  * Escape Tools utilities: HTML entities, backslash string escapes, Unicode
- * escapes, hex bytes, binary bytes, and NATO code words. Every function is
- * pure and needs no DOM.
+ * escapes, hex bytes, binary bytes, NATO code words, Morse code, the Bacon
+ * cipher, and braille. Every function is pure and needs no DOM.
  */
 
 export type EscapeResult = { ok: true; value: string } | { ok: false; error: string };
@@ -344,6 +344,314 @@ export function decodeNato(text: string): EscapeResult {
     if (char === undefined) return fail(`Unknown code word "${word}".`);
     out += char;
     i = end;
+  }
+  return ok(out);
+}
+
+/* ----------------------------------------------------------------- Morse */
+
+// ITU-R M.1677-1, with "." as dot and "-" as dash. The marks ! & ; _ $ are
+// common non-ITU additions.
+const MORSE: Record<string, string> = {
+  A: ".-", B: "-...", C: "-.-.", D: "-..", E: ".", É: "..-..", F: "..-.", G: "--.", H: "....", I: "..", J: ".---",
+  K: "-.-", L: ".-..", M: "--", N: "-.", O: "---", P: ".--.", Q: "--.-", R: ".-.", S: "...", T: "-", U: "..-",
+  V: "...-", W: ".--", X: "-..-", Y: "-.--", Z: "--..",
+  "0": "-----", "1": ".----", "2": "..---", "3": "...--", "4": "....-", "5": ".....", "6": "-....", "7": "--...",
+  "8": "---..", "9": "----.",
+  ".": ".-.-.-", ",": "--..--", "?": "..--..", "'": ".----.", "!": "-.-.--", "/": "-..-.", "(": "-.--.", ")": "-.--.-",
+  "&": ".-...", ":": "---...", ";": "-.-.-.", "=": "-...-", "+": ".-.-.", "-": "-....-", "_": "..--.-", '"': ".-..-.",
+  $: "...-..-", "@": ".--.-.",
+};
+
+let morseCodes: Map<string, string> | undefined;
+
+function morseLookup(): Map<string, string> {
+  morseCodes ??= new Map(Object.entries(MORSE).map(([char, code]) => [code, char]));
+  return morseCodes;
+}
+
+export interface MorseOptions {
+  /** Default ".". */
+  dot?: string;
+  /** Default "-". */
+  dash?: string;
+  /** Text between letters. Default " ". */
+  letterGap?: string;
+  /** Text between words. Default " / ". */
+  wordGap?: string;
+}
+
+function checkMorseSymbols(dot: string, dash: string): string | undefined {
+  if (!dot || !dash || dot === dash) return "The dot and the dash must be different, and neither can be empty.";
+  return undefined;
+}
+
+/** Write text as Morse code. Spaces split words and line breaks are kept. */
+export function encodeMorse(text: string, options: MorseOptions = {}): EscapeResult {
+  const { dot = ".", dash = "-", letterGap = " ", wordGap = " / " } = options;
+  const bad = checkMorseSymbols(dot, dash);
+  if (bad) return fail(bad);
+  const lines: string[] = [];
+  for (const line of text.replace(/\r\n?/g, "\n").split("\n")) {
+    const words: string[] = [];
+    for (const word of line.split(/[^\S\n]+/)) {
+      if (!word) continue;
+      const letters: string[] = [];
+      for (const char of word) {
+        const code = MORSE[char.toUpperCase()];
+        if (code === undefined) return fail(`"${char}" has no Morse code.`);
+        letters.push(code.replace(/[.-]/g, (c) => (c === "." ? dot : dash)));
+      }
+      words.push(letters.join(letterGap));
+    }
+    lines.push(words.join(wordGap));
+  }
+  return ok(lines.join("\n"));
+}
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Turn one letter written with custom or alternate symbols into "." and "-".
+ * Returns "" when the letter has a character that is not a dot or a dash.
+ */
+function readMorseLetter(letter: string, symbols: [string, string][]): string {
+  let code = "";
+  let i = 0;
+  while (i < letter.length) {
+    const match = symbols.find(([symbol]) => letter.startsWith(symbol, i));
+    if (match) {
+      code += match[1];
+      i += match[0].length;
+      continue;
+    }
+    const c = letter[i];
+    if (c === "·" || c === "•") code += ".";
+    else if (c === "−" || c === "_") code += "-";
+    else return "";
+    i++;
+  }
+  return code;
+}
+
+/**
+ * Read Morse code back as uppercase text. Letters are split by spaces. Words
+ * are split by "/", by 3 or more spaces, or by a custom word gap. The glyphs
+ * "·" and "•" also count as dots, and "−" and "_" as dashes.
+ */
+export function decodeMorse(text: string, options: MorseOptions = {}): EscapeResult {
+  const { dot = ".", dash = "-", letterGap = " ", wordGap = " / " } = options;
+  const bad = checkMorseSymbols(dot, dash);
+  if (bad) return fail(bad);
+  const codes = morseLookup();
+  // Match the longer symbol first, so a dash such as "--" is not read as two "-" dots.
+  const symbols: [string, string][] = dot.length >= dash.length ? [[dot, "."], [dash, "-"]] : [[dash, "-"], [dot, "."]];
+  const wordSplit = [String.raw`\s*/\s*`, String.raw`[^\S\n]{3,}`];
+  const customWord = wordGap.trim();
+  if (customWord && customWord !== "/") wordSplit.push(String.raw`\s*${escapeRegExp(customWord)}\s*`);
+  const wordPattern = new RegExp(wordSplit.join("|"));
+  const customLetter = letterGap.trim();
+  const letterPattern = customLetter ? new RegExp(String.raw`\s*${escapeRegExp(customLetter)}\s*|\s+`) : /\s+/;
+
+  const lines: string[] = [];
+  for (const line of text.replace(/\r\n?/g, "\n").split("\n")) {
+    const words: string[] = [];
+    for (const word of line.split(wordPattern)) {
+      let out = "";
+      for (const letter of word.split(letterPattern)) {
+        if (!letter) continue;
+        const char = codes.get(readMorseLetter(letter, symbols));
+        if (char === undefined) return fail(`Unknown Morse code "${letter}".`);
+        out += char;
+      }
+      if (out) words.push(out);
+    }
+    lines.push(words.join(" "));
+  }
+  return ok(lines.join("\n"));
+}
+
+/* ----------------------------------------------------------------- Bacon */
+
+export type BaconVariant = "24" | "26";
+
+/** Letter index in the Bacon alphabet. The 24-letter alphabet merges I/J and U/V. */
+function baconIndex(letter: string, variant: BaconVariant): number {
+  const n = letter.charCodeAt(0) - 65;
+  if (variant === "26") return n;
+  return n - (n > 8 ? 1 : 0) - (n > 20 ? 1 : 0);
+}
+
+const BACON_24 = "ABCDEFGHIKLMNOPQRSTUWXYZ";
+
+/**
+ * Write each letter as a group of 5 A/B symbols. Groups are split by a space.
+ * Other characters stay as they are.
+ */
+export function encodeBacon(text: string, variant: BaconVariant): string {
+  let out = "";
+  for (const char of text) {
+    const upper = char.toUpperCase();
+    if (upper.length !== 1 || upper < "A" || upper > "Z") {
+      out += char;
+      continue;
+    }
+    const group = baconIndex(upper, variant).toString(2).padStart(5, "0").replace(/0/g, "A").replace(/1/g, "B");
+    out += (out && !out.endsWith("\n") ? " " : "") + group;
+  }
+  return out;
+}
+
+/** Read A/B (or 0/1) groups back as uppercase letters. Other characters are ignored. */
+export function decodeBacon(text: string, variant: BaconVariant): EscapeResult {
+  const bits = text.replace(/[^abAB01]/g, "").replace(/[aA0]/g, "0").replace(/[bB1]/g, "1");
+  if (bits.length % 5 !== 0) {
+    return fail(`The input has ${bits.length} A/B symbols. Each letter needs 5, so the count must be a multiple of 5.`);
+  }
+  const letters = variant === "26" ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ" : BACON_24;
+  let out = "";
+  for (let i = 0; i < bits.length; i += 5) {
+    const group = bits.slice(i, i + 5);
+    const letter = letters[parseInt(group, 2)];
+    if (letter === undefined) {
+      const ab = group.replace(/0/g, "A").replace(/1/g, "B");
+      return fail(`The group ${ab} is not a letter in the ${variant}-letter alphabet.`);
+    }
+    out += letter;
+  }
+  return ok(out);
+}
+
+/* --------------------------------------------------------------- Braille */
+
+// Unified English Braille grade 1, as in the liblouis en-ueb-g1 table.
+// Dots 1 to 6 are bits 0 to 5 of a cell in the U+2800 block.
+const BRAILLE_LETTER_DOTS = [
+  "1", "12", "14", "145", "15", "124", "1245", "125", "24", "245", "13", "123", "134", "1345", "135", "1234", "12345",
+  "1235", "234", "2345", "136", "1236", "2456", "1346", "13456", "1356",
+];
+const BRAILLE_PUNCTUATION_DOTS: Record<string, string> = {
+  ",": "2", ";": "23", ":": "25", ".": "256", "!": "235", "?": "236", "'": "3", "-": "36",
+};
+
+const cell = (dots: string) => String.fromCharCode(0x2800 + [...dots].reduce((bits, d) => bits | (1 << (Number(d) - 1)), 0));
+
+const BRAILLE_LETTERS = BRAILLE_LETTER_DOTS.map(cell);
+const BRAILLE_PUNCTUATION = Object.fromEntries(Object.entries(BRAILLE_PUNCTUATION_DOTS).map(([char, dots]) => [char, cell(dots)]));
+const CAPITAL_SIGN = cell("6");
+const NUMBER_SIGN = cell("3456");
+const GRADE1_SIGN = cell("56");
+const BLANK_CELL = "\u2800";
+
+const isLetter = (char: string) => /^[a-zA-Z]$/.test(char);
+const isDigit = (char: string) => char >= "0" && char <= "9";
+// Digits 1-9 and 0 use the cells of the letters a-j.
+const digitCell = (digit: string) => BRAILLE_LETTERS[(Number(digit) + 9) % 10];
+
+/**
+ * Write text as grade 1 (uncontracted) Unicode braille. A capital letter gets
+ * the capital sign ⠠, and a number starts with the number sign ⠼. Characters
+ * that have no cell stay as they are.
+ */
+export function encodeBraille(text: string): string {
+  const chars = [...text];
+  let out = "";
+  let inNumber = false;
+  chars.forEach((char, i) => {
+    if (isDigit(char)) {
+      if (!inNumber) out += NUMBER_SIGN;
+      inNumber = true;
+      out += digitCell(char);
+      return;
+    }
+    // A decimal point or comma between digits keeps the number going.
+    if (inNumber && (char === "." || char === ",") && isDigit(chars[i + 1] ?? "")) {
+      out += BRAILLE_PUNCTUATION[char];
+      return;
+    }
+    if (isLetter(char)) {
+      const lower = char.toLowerCase();
+      if (char !== lower) out += CAPITAL_SIGN;
+      // After a number, the letters a-j would read as digits, so the grade 1 sign ends the number.
+      else if (inNumber && lower <= "j") out += GRADE1_SIGN;
+      out += BRAILLE_LETTERS[lower.charCodeAt(0) - 97];
+    } else {
+      out += BRAILLE_PUNCTUATION[char] ?? char;
+    }
+    inNumber = false;
+  });
+  return out;
+}
+
+let brailleCells: Map<string, string> | undefined;
+
+function brailleLookup(): Map<string, string> {
+  if (brailleCells) return brailleCells;
+  const map = new Map<string, string>();
+  BRAILLE_LETTERS.forEach((c, i) => map.set(c, String.fromCharCode(97 + i)));
+  for (const [char, c] of Object.entries(BRAILLE_PUNCTUATION)) map.set(c, char);
+  brailleCells = map;
+  return map;
+}
+
+const isBrailleCell = (char: string) => char >= "\u2800" && char <= "\u28FF";
+
+/**
+ * Read grade 1 Unicode braille back as text. The blank cell U+2800 becomes a
+ * space. Characters outside the braille block stay as they are.
+ */
+export function decodeBraille(text: string): EscapeResult {
+  const cells = brailleLookup();
+  const chars = [...text];
+  let out = "";
+  let inNumber = false;
+  let capsWord = false;
+  for (let i = 0; i < chars.length; i++) {
+    const char = chars[i];
+    if (!isBrailleCell(char) || char === BLANK_CELL) {
+      out += char === BLANK_CELL ? " " : char;
+      inNumber = false;
+      capsWord = false;
+      continue;
+    }
+    if (char === NUMBER_SIGN) {
+      const next = cells.get(chars[i + 1] ?? "");
+      if (next === undefined || next < "a" || next > "j") return fail(`The number sign ${NUMBER_SIGN} at position ${i + 1} must come before a digit.`);
+      inNumber = true;
+      continue;
+    }
+    if (char === GRADE1_SIGN) {
+      inNumber = false;
+      continue;
+    }
+    if (char === CAPITAL_SIGN) {
+      if (chars[i + 1] === CAPITAL_SIGN) {
+        capsWord = true;
+        i++;
+      }
+      const next = cells.get(chars[i + 1] ?? "");
+      if (next === undefined || !isLetter(next)) return fail(`The capital sign ${CAPITAL_SIGN} at position ${i + 1} must come before a letter.`);
+      out += next.toUpperCase();
+      inNumber = false;
+      i++;
+      continue;
+    }
+    const value = cells.get(char);
+    if (value === undefined) return fail(`Unknown braille cell ${char} at position ${i + 1}.`);
+    if (inNumber && value >= "a" && value <= "j") {
+      out += String((value.charCodeAt(0) - 96) % 10);
+      continue;
+    }
+    if (inNumber && (value === "." || value === ",") && /^[a-j]$/.test(cells.get(chars[i + 1] ?? "") ?? "")) {
+      out += value;
+      continue;
+    }
+    inNumber = false;
+    if (isLetter(value)) out += capsWord ? value.toUpperCase() : value;
+    else {
+      out += value;
+      capsWord = false;
+    }
   }
   return ok(out);
 }
