@@ -155,6 +155,23 @@ describe("parseHexDump", () => {
     expect(parseHexDump(toCArray(enc("Hello, world!\n")))).toEqual(enc("Hello, world!\n"));
   });
 
+  it("reads plain hex in groups as bytes, not as an offset line", () => {
+    expect(parseHexDump("48656c6c 6f")).toEqual(enc("Hello"));
+    expect(parseHexDump("0011223344556677 88")).toEqual(Uint8Array.of(0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88));
+    expect(parseHexDump("48656c6c 6f\n776f726c 64")).toEqual(enc("Helloworld"));
+    expect(parseHexDump("deadbeef 01 02\ncafebabe 03 04")).toEqual(
+      Uint8Array.of(0xde, 0xad, 0xbe, 0xef, 1, 2, 0xca, 0xfe, 0xba, 0xbe, 3, 4),
+    );
+  });
+
+  it("still reads offset dumps that have no ASCII column", () => {
+    // printf 'Hello, world!\n' | od -tx1 gives an octal offset on each line.
+    const od = "0000000    48  65  6c  6c  6f  2c  20  77  6f  72  6c  64  21  0a        \n0000016";
+    expect(parseHexDump(od)).toEqual(enc("Hello, world!\n"));
+    expect(parseHexDump("00000010  41 42")).toEqual(enc("AB"));
+    expect(parseHexDump("00000000  00 00\n*\n00000006  01\n00000007")).toEqual(Uint8Array.of(0, 0, 0, 0, 0, 0, 1));
+  });
+
   it("returns no bytes for empty text", () => {
     expect(parseHexDump("  \n")).toEqual(new Uint8Array());
   });
@@ -180,6 +197,9 @@ describe("findBytes", () => {
     expect(findLastBytes(data, Uint8Array.of(0xde, 0xad))).toBe(4);
     expect(findLastBytes(data, Uint8Array.of(0xde, 0xad), 4)).toBe(1);
     expect(findLastBytes(data, Uint8Array.of(0xde, 0xad), 1)).toBe(-1);
+    // "Before 0" has no match. It must not count from the end.
+    expect(findLastBytes(data, Uint8Array.of(0xde, 0xad), 0)).toBe(-1);
+    expect(findLastBytes(Uint8Array.of(1), Uint8Array.of(1, 2))).toBe(-1);
   });
 });
 

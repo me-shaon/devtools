@@ -121,8 +121,40 @@ function addHexDigits(text: string, line: number, out: ByteBuilder) {
 }
 
 const XXD_LINE = /^\s*([0-9a-fA-F]+):(.*)$/;
-// hexdump -C and od: an offset of 7 or more digits, then bytes as 2-digit tokens.
-const OFFSET_LINE = /^\s*[0-9a-fA-F]{7,}\s+[0-9a-fA-F]{2}(\s|$)/;
+// hexdump -C and od: an offset of 7 or more digits, then bytes as 2-digit tokens, then an optional ASCII column.
+const OFFSET_LINE = /^\s*([0-9a-fA-F]{7,})((?:\s+[0-9a-fA-F]{2})*)\s*(\|.*)?$/;
+
+/**
+ * Tells an offset dump from plain hex in groups, such as "48656c6c 6f". Both start with a long
+ * hex token. A dump has an ASCII column, or offsets that grow by the byte count of each line.
+ */
+function isOffsetDump(lines: string[]): boolean {
+  const rows: { offset: string; count: number; afterStar: boolean }[] = [];
+  let ascii = false;
+  let star = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (trimmed === "*") {
+      star = true;
+      continue;
+    }
+    const match = OFFSET_LINE.exec(line);
+    if (!match) return false;
+    if (match[3]) ascii = true;
+    rows.push({ offset: match[1], count: match[2].trim() ? match[2].trim().split(/\s+/).length : 0, afterStar: star });
+    star = false;
+  }
+  if (!rows.length) return false;
+  if (ascii) return true;
+  if (rows.length === 1) return rows[0].offset.length <= 8 && rows[0].count >= 2;
+  const radix = rows.every((row) => /^[0-7]{7}$/.test(row.offset)) ? 8 : 16;
+  return rows.every((row, i) => {
+    if (i === 0 || row.afterStar) return true;
+    const previous = rows[i - 1];
+    return parseInt(row.offset, radix) - parseInt(previous.offset, radix) === previous.count;
+  });
+}
 
 interface DumpLine {
   line: number;
@@ -225,7 +257,7 @@ export function parseHexDump(text: string): Uint8Array {
   const first = lines.find((l) => l.trim() && l.trim() !== "*");
   if (first === undefined) return new Uint8Array();
   if (XXD_LINE.test(first)) return parseXxd(lines);
-  if (OFFSET_LINE.test(first)) return parseOffsetDump(lines);
+  if (isOffsetDump(lines)) return parseOffsetDump(lines);
   return parsePlainHex(text);
 }
 
@@ -246,7 +278,10 @@ export function findBytes(haystack: Uint8Array, needle: Uint8Array, from = 0): n
 /** Index of the last match of `needle` that starts before `before`, or -1. */
 export function findLastBytes(haystack: Uint8Array, needle: Uint8Array, before = haystack.length): number {
   if (!needle.length) return -1;
-  let at = haystack.lastIndexOf(needle[0], Math.min(before - 1, haystack.length - needle.length));
+  const start = Math.min(before - 1, haystack.length - needle.length);
+  // A negative index would make lastIndexOf count from the end.
+  if (start < 0) return -1;
+  let at = haystack.lastIndexOf(needle[0], start);
   while (at >= 0) {
     let i = 1;
     while (i < needle.length && haystack[at + i] === needle[i]) i++;
