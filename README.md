@@ -95,7 +95,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 
 ### Generators
 
-- **Hash Generator** - MD5, SHA-1, SHA-2, SHA-3, and Keccak-256 hashes, HMAC, and file hashing
+- **Hash Generator** - MD5, SHA-1, SHA-2, SHA-3, and Keccak-256 hashes, HMAC, and file hashing. Identify a pasted hash, with hashcat modes and John formats
 - **UUID Generator** - Generate v1/v3/v4/v5/v6/v7 UUIDs and ULIDs, and inspect existing IDs
 - **Password Generator** - Generate secure passwords, and check the strength and crack time of any password with zxcvbn
 - **Lorem Ipsum** - Generate placeholder text and fake names, emails, URLs, and titles as text or a JSON array. Make placeholder images as SVG, data URI, or PNG

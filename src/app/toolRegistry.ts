@@ -86,7 +86,7 @@ export const ALL_TOOLS = [
   { icon: MonitorPlay, name: "HTML Preview", id: "html-preview", category: "Development Tools", keywords: ["html", "preview", "render", "live", "sandbox", "iframe", "responsive", "viewport"] },
   { icon: Braces, name: "Code Formatter", id: "code-formatter", category: "Development Tools", keywords: ["beautify", "prettify", "minify", "html", "css", "js", "xml", "sql"] },
   { icon: Tags, name: "Semver Calculator", id: "semver", category: "Development Tools", keywords: ["semver", "version range", "caret", "tilde", "npm version", "cargo version", "pep 440", "composer", "satisfies", "compare versions"] },
-  { icon: Hash, name: "Hash Generator", id: "hash-generator", category: "Generators", keywords: ["md5", "sha", "sha1", "sha256", "sha512", "hmac", "checksum", "keccak"] },
+  { icon: Hash, name: "Hash Generator", id: "hash-generator", category: "Generators", keywords: ["md5", "sha", "sha1", "sha256", "sha512", "hmac", "checksum", "keccak", "hash identifier", "identify hash", "hashid", "what hash", "hashcat mode"] },
   { icon: Key, name: "UUID Generator", id: "uuid-generator", category: "Generators", keywords: ["uuid", "guid", "ulid", "v4", "v7"] },
   { icon: Lock, name: "Password Generator", id: "password-generator", category: "Generators", keywords: ["password", "passphrase", "secure", "password strength", "zxcvbn", "crack time", "entropy"] },
   { icon: Quote, name: "Lorem Ipsum", id: "lorem-generator", category: "Generators", keywords: ["lorem", "placeholder", "dummy text", "fake data", "name", "email", "url", "placeholder image", "svg placeholder", "dummy image", "image placeholder"] },

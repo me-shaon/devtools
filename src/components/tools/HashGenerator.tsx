@@ -1,14 +1,15 @@
-import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FileUp } from "lucide-react";
+import { FileUp, ScanSearch } from "lucide-react";
 import { toast } from "sonner";
 import { ToolFaqSection, type ToolFaqItem } from "@/components/tools/ToolFaq";
 import { CopyButton } from "@/components/tools/CopyButton";
-import { CodeTextarea, EditorPane, ToolWorkspace } from "@/components/tools/ToolWorkspace";
+import { CodeTextarea, EditorPane, PaneEmpty, ToolWorkspace } from "@/components/tools/ToolWorkspace";
 
 import {
   HASH_TYPES,
@@ -17,8 +18,16 @@ import {
   generateAllHashes,
   generateAllHmacs,
 } from "@/utils/hash";
+import { identifyHash, type HashCandidate, type HashConfidence } from "@/utils/hash-identify";
 
-type Source = "text" | "file";
+type Source = "text" | "file" | "identify";
+
+const CONFIDENCE_LABELS: Record<HashConfidence, string> = { high: "High", medium: "Medium", low: "Low" };
+const CONFIDENCE_VARIANTS: Record<HashConfidence, "default" | "secondary" | "outline"> = {
+  high: "default",
+  medium: "secondary",
+  low: "outline",
+};
 
 const FAQ_ITEMS: ToolFaqItem[] = [
   {
@@ -40,6 +49,10 @@ const FAQ_ITEMS: ToolFaqItem[] = [
   {
     q: "What is HMAC?",
     a: "HMAC mixes a secret key into the hash. Only a party that has the key can create or check the result. Use it to sign messages and webhooks.",
+  },
+  {
+    q: "How does Identify work?",
+    a: "Identify compares the prefix, the length and the characters of the value with known hash formats. Some algorithms give the same shape. For example, MD5 and NTLM are both 32 hex characters. Identify lists every match, most likely first. It does not look up or crack the hash.",
   },
   {
     q: "Is my file uploaded?",
@@ -69,10 +82,13 @@ export function HashGenerator() {
   const [hashes, setHashes] = useState<Results>({});
   const [hmacs, setHmacs] = useState<Results>({});
   const latestRequestRef = useRef(0);
+  const [hashToIdentify, setHashToIdentify] = useState("");
+  const deferredHashToIdentify = useDeferredValue(hashToIdentify);
+  const candidates = useMemo(() => identifyHash(deferredHashToIdentify), [deferredHashToIdentify]);
 
   // Message bytes or text to hash
   const message: string | Uint8Array | null =
-    source === "text" ? (deferredInput ? deferredInput : null) : fileBytes;
+    source === "text" ? (deferredInput ? deferredInput : null) : source === "file" ? fileBytes : null;
 
   useEffect(() => {
     const requestId = latestRequestRef.current + 1;
@@ -150,6 +166,14 @@ export function HashGenerator() {
   );
 
   const byteCount = source === "text" ? new TextEncoder().encode(input).length : fileBytes?.length ?? 0;
+  const identifying = source === "identify";
+  const hasHashToIdentify = deferredHashToIdentify.trim() !== "";
+
+  const identifyStatus = !hasHashToIdentify
+    ? "Ready"
+    : candidates.length === 0
+      ? "No match"
+      : `${candidates.length} ${candidates.length === 1 ? "match" : "matches"}`;
 
   return (
     <ToolWorkspace
@@ -157,19 +181,22 @@ export function HashGenerator() {
       toolbar={
         <>
           <Tabs value={source} onValueChange={(v) => setSource(v as Source)}>
-            <TabsList aria-label="Input source">
+            <TabsList aria-label="Mode">
               <TabsTrigger value="text">Text</TabsTrigger>
               <TabsTrigger value="file">File</TabsTrigger>
+              <TabsTrigger value="identify">Identify</TabsTrigger>
             </TabsList>
           </Tabs>
-          <label className="option-switch indent-control" htmlFor="hash-hmac">
-            HMAC
-            <Switch id="hash-hmac" checked={hmacEnabled} onCheckedChange={setHmacEnabled} />
-          </label>
+          {!identifying && (
+            <label className="option-switch indent-control" htmlFor="hash-hmac">
+              HMAC
+              <Switch id="hash-hmac" checked={hmacEnabled} onCheckedChange={setHmacEnabled} />
+            </label>
+          )}
         </>
       }
       secondaryToolbar={
-        hmacEnabled ? (
+        hmacEnabled && !identifying ? (
           <>
             <Label htmlFor="hash-secret" className="text-xs">Secret key</Label>
             <Input
@@ -185,7 +212,17 @@ export function HashGenerator() {
         ) : undefined
       }
       first={
-        source === "text" ? (
+        identifying ? (
+          <EditorPane title="Hash" htmlFor="hash-identify-input" scroll={false}
+            actions={hashToIdentify ? <button type="button" className="toolbar-text-button" onClick={() => setHashToIdentify("")}>Clear</button> : undefined}>
+            <CodeTextarea
+              id="hash-identify-input"
+              value={hashToIdentify}
+              onChange={(e) => setHashToIdentify(e.target.value)}
+              placeholder="Example: 5f4dcc3b5aa765d61d8327deb882cf99"
+            />
+          </EditorPane>
+        ) : source === "text" ? (
           <EditorPane title="Input" htmlFor="hash-input" scroll={false}
             actions={input ? <button type="button" className="toolbar-text-button" onClick={() => setInput("")}>Clear</button> : undefined}>
             <CodeTextarea
@@ -224,6 +261,24 @@ export function HashGenerator() {
         )
       }
       second={
+        identifying ? (
+          <EditorPane title="Possible algorithms">
+            {!hasHashToIdentify ? (
+              <PaneEmpty
+                icon={<ScanSearch size={20} aria-hidden="true" />}
+                title="Paste a hash"
+                hint="The most likely match comes first. A prefix such as $2b$ or $6$ gives a sure match."
+              />
+            ) : candidates.length === 0 ? (
+              <PaneEmpty
+                title="No known format"
+                hint="Check that the value is a whole hash with no extra text."
+              />
+            ) : (
+              <CandidateTable candidates={candidates} />
+            )}
+          </EditorPane>
+        ) : (
         <EditorPane title="Hashes">
           <div className="result-list" ref={listRef}>
             {HASH_TYPES.map(({ type, label }) =>
@@ -235,9 +290,55 @@ export function HashGenerator() {
               )}
           </div>
         </EditorPane>
+        )
       }
-      status={<span>{message === null ? "Ready" : `${formatBytes(byteCount)} hashed`}</span>}
+      status={<span>{identifying ? identifyStatus : message === null ? "Ready" : `${formatBytes(byteCount)} hashed`}</span>}
       help={<ToolFaqSection items={FAQ_ITEMS} />}
     />
+  );
+}
+
+function NoValue() {
+  return (
+    <>
+      <span className="text-muted-foreground" aria-hidden="true">—</span>
+      <span className="sr-only">None</span>
+    </>
+  );
+}
+
+function CandidateTable({ candidates }: { candidates: HashCandidate[] }) {
+  // A confidence pill only helps when the rows differ.
+  const mixed = new Set(candidates.map((c) => c.confidence)).size > 1;
+  return (
+    <table className="w-full text-xs" aria-label="Possible algorithms">
+      <thead>
+        <tr className="border-b text-left text-2xs uppercase tracking-wide text-muted-foreground">
+          <th scope="col" className="px-4 py-1.5 font-medium">Algorithm</th>
+          <th scope="col" className="py-1.5 pr-3 font-medium">Hashcat mode</th>
+          <th scope="col" className="py-1.5 pr-4 font-medium">John format</th>
+        </tr>
+      </thead>
+      <tbody>
+        {candidates.map((c) => (
+          <tr key={c.name} className="border-b border-border/50 align-top">
+            <td className="px-4 py-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="font-medium">{c.name}</span>
+                {mixed && (
+                  <Badge variant={CONFIDENCE_VARIANTS[c.confidence]} className="px-2 py-0 text-2xs font-medium">
+                    {CONFIDENCE_LABELS[c.confidence]}
+                    <span className="sr-only"> confidence</span>
+                  </Badge>
+                )}
+              </div>
+              {c.note && <div className="mt-0.5 text-muted-foreground">{c.note}</div>}
+            </td>
+            <td className="whitespace-nowrap py-2 pr-3 font-mono">{c.hashcatMode ?? <NoValue />}</td>
+            <td className="whitespace-nowrap py-2 pr-4 font-mono">{c.johnFormat ?? <NoValue />}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

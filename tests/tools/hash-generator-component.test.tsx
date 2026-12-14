@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { HashGenerator } from "@/components/tools/HashGenerator";
 
@@ -65,5 +65,50 @@ describe("HashGenerator", () => {
     });
     expect(screen.getByTestId("hash-file-name")).toHaveTextContent("greeting.txt");
     expect(screen.getByText("5 B")).toBeInTheDocument();
+  });
+
+  it("identifies a pasted MD5 hash", async () => {
+    render(<HashGenerator />);
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Identify" }));
+    expect(await screen.findByText("Paste a hash")).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Hash"), { target: { value: "5f4dcc3b5aa765d61d8327deb882cf99" } });
+
+    const table = await screen.findByRole("table", { name: "Possible algorithms" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("MD5");
+    expect(rows[1]).toHaveTextContent("Raw-MD5");
+    expect(rows[2]).toHaveTextContent("NTLM");
+    expect(within(rows[1]).getByText("Medium")).toBeInTheDocument();
+    expect(within(rows[3]).getByText("Low")).toBeInTheDocument();
+    expect(screen.getByText("4 matches")).toBeInTheDocument();
+  });
+
+  it("hides the confidence pill when all matches have the same confidence", async () => {
+    render(<HashGenerator />);
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Identify" }));
+    fireEvent.change(await screen.findByLabelText("Hash"), {
+      target: { value: "$2b$10$hd0lmWE5ZIAxxAPqFmax3OkT3fnLr5VJxSjXWmRkRMCdNcylTILsK" },
+    });
+
+    const table = await screen.findByRole("table", { name: "Possible algorithms" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toHaveTextContent(/^bcrypt3200bcrypt$/);
+    expect(within(table).queryByText("High")).toBeNull();
+  });
+
+  it("shows a plain message when nothing matches", async () => {
+    render(<HashGenerator />);
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Identify" }));
+    fireEvent.change(await screen.findByLabelText("Hash"), { target: { value: "hello" } });
+
+    expect(await screen.findByText("No known format")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
   });
 });
