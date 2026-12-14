@@ -1,6 +1,6 @@
 # DevTools
 
-A desktop workspace with 76 developer utilities for macOS, Windows, and Linux. Format JSON, inspect tokens and certificates, convert data, generate code, and prepare text and images for AI workflows with local processing.
+A desktop workspace with 77 developer utilities for macOS, Windows, and Linux. Format JSON, inspect tokens and certificates, convert data, generate code, and prepare text and images for AI workflows with local processing.
 
 ![DevTools — everyday developer tools in one free, offline app for macOS, Windows, and Linux. Your data never leaves your computer.](assets/readme-banner.jpg)
 
@@ -122,6 +122,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 - **cURL to Code** - Convert a cURL command to fetch, Node, Python, Go, PHP, Rust, or HTTPie code
 - **Docker Run to Compose** - Turn one or more docker run commands into a compose.yaml file, with a warning for each flag that Compose cannot express
 - **Charset Converter** - Convert text and bytes between UTF-8, UTF-16, UTF-32, Windows-1252, ISO-8859, KOI8-R, Shift_JIS, EUC-JP, GBK, GB18030, Big5, EUC-KR and the other WHATWG encodings. See the bytes as hex and the characters that do not fit. Fix garbled text such as `CafÃ©`
+- **Binary Format Decoder** - Decode Protobuf without a schema, MessagePack, CBOR and BSON from hex, Base64 or a file to JSON, with format detection. See each Protobuf field with every reading of its value. Encode JSON back to MessagePack, CBOR and BSON
 
 ### Network
 

@@ -724,6 +724,13 @@ code, pre, kbd, samp, .font-mono { font-family: var(--font-code); font-feature-s
 .brute-table td button { min-width: 3ch; border-radius: 3px; color: hsl(var(--primary)); text-align: left; }
 .brute-table td button:hover { text-decoration: underline; }
 .brute-preview { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.proto-fields tbody tr { cursor: default; }
+.proto-fields th, .proto-fields td { padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+/* The value column takes the space left, and long readings shrink to fit it. */
+.proto-fields td.proto-value { width: 100%; max-width: 0; }
+.proto-fields .proto-value > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.proto-fields .proto-value > span { display: block; }
+.proto-fields .format-select { font-family: var(--font-code); }
 .format-select { height: 24px; padding: 0 22px 0 6px; border: 1px solid hsl(var(--input)); border-radius: 5px; background-color: transparent; color: hsl(var(--foreground)); font-size: 12px; }
 .format-select option { background: var(--surface-editor); }
 .classic-fields > .indent-control:first-child { padding-left: 0; border-left: 0; }
