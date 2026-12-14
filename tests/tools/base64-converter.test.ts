@@ -2,6 +2,7 @@
  * Test for Base64 utilities
  */
 
+import { zipSync } from 'fflate';
 import { describe, it, expect } from 'vitest';
 import {
   encodeText,
@@ -14,6 +15,7 @@ import {
   bytesToDataUri,
   parseDataUri,
   extensionForMime,
+  sniffFileType,
   sniffMimeType,
   buildBasicAuth,
   parseBasicAuth,
@@ -140,6 +142,26 @@ describe('Base64 Utils', () => {
       expect(extensionForMime('foo/bar')).toBe('bin');
       expect(sniffMimeType(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBe('image/png');
       expect(sniffMimeType(new Uint8Array([1, 2, 3]))).toBeNull();
+    });
+
+    it('does not take short text for a file with a two-byte signature', () => {
+      const text = (value: string) => new TextEncoder().encode(value);
+      expect(sniffMimeType(text('BM'))).toBeNull();
+      expect(sniffMimeType(text('MZ hello world text'))).toBeNull();
+      expect(sniffMimeType(text('BMW and Mazda, in a long line of plain text.'))).toBeNull();
+      // A real BMP header has zero bytes after the size field.
+      const bmp = new Uint8Array(54);
+      bmp.set([0x42, 0x4d, 0x36, 0x00, 0x00, 0x00]);
+      expect(sniffFileType(bmp)).toEqual({ mime: 'image/bmp', ext: 'bmp' });
+      // Three-byte and longer signatures still match text-like data.
+      expect(sniffFileType(text('%PDF-1.7\n'))).toEqual({ mime: 'application/pdf', ext: 'pdf' });
+      expect(sniffMimeType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg');
+    });
+
+    it('gives the extension of a refined ZIP type', () => {
+      const docx = zipSync({ '[Content_Types].xml': new Uint8Array(1), 'word/document.xml': new Uint8Array(1) });
+      expect(sniffFileType(docx)?.ext).toBe('docx');
+      expect(sniffFileType(zipSync({ 'a.txt': new Uint8Array(1) }))?.ext).toBe('zip');
     });
 
     it('rejects non UTF-8 data as text', () => {

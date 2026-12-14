@@ -23,6 +23,7 @@ import {
   extensionForMime,
   parseBasicAuth,
   parseDataUri,
+  sniffFileType,
   sniffMimeType,
   type BasicAuth,
   type BasicAuthCredentials,
@@ -236,8 +237,10 @@ export function Base64Converter() {
   const saveDecodedFile = async () => {
     try {
       const { bytes, mimeType: dataUriType } = decodeInput(base64ToDecode);
-      const mimeType = dataUriType ?? sniffMimeType(bytes) ?? "application/octet-stream";
-      const fileName = saveName.trim() || `decoded.${extensionForMime(mimeType)}`;
+      // The detected type knows its own extension, for example docx. A data URI names only the MIME type.
+      const sniffed = dataUriType ? null : sniffFileType(bytes);
+      const mimeType = dataUriType ?? sniffed?.mime ?? "application/octet-stream";
+      const fileName = saveName.trim() || `decoded.${sniffed?.ext ?? extensionForMime(mimeType)}`;
       const blob = new Blob([bytes as BlobPart], { type: mimeType });
       if (await saveFile(blob, fileName)) {
         toast.success(`Saved ${fileName}.`);

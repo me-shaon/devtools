@@ -1,3 +1,4 @@
+import { zipSync } from "fflate";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -86,6 +87,17 @@ describe("Base64Converter", () => {
     await waitFor(() => expect(output).toHaveValue("48656c6c6f21deadbeef"));
     fireEvent.change(box, { target: { value: "JBSW1" } });
     expect(await screen.findByRole("alert")).toHaveTextContent('Invalid Base32 character "1" at position 5.');
+  });
+
+  it("names a saved file by its detected type", async () => {
+    render(<Base64Converter />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Decode" }));
+    const box = await screen.findByPlaceholderText(/Enter Base64 string/);
+    const docx = zipSync({ "[Content_Types].xml": new Uint8Array(1), "word/document.xml": new Uint8Array(1) });
+    fireEvent.change(box, { target: { value: Buffer.from(docx).toString("base64") } });
+    fireEvent.click(await screen.findByRole("button", { name: /Save as file/ }));
+    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
+    expect(saveFile.mock.calls[0][1]).toBe("decoded.docx");
   });
 
   it("saves a decoded data URI as a file", async () => {
