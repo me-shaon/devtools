@@ -148,7 +148,8 @@ export function TextExtractor() {
       return;
     }
     try {
-      setInput(await file.text());
+      // A textarea keeps LF only. Match indexes must count the same characters, so drop CR here.
+      setInput((await file.text()).replace(/\r\n?/g, "\n"));
     } catch {
       setError("Could not read the file.");
     }

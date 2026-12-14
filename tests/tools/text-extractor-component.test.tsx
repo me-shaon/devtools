@@ -47,6 +47,19 @@ describe("TextExtractor", () => {
     expect([input.selectionStart, input.selectionEnd]).toEqual([13, 22]);
   });
 
+  it("selects the right text after a file with CRLF line endings is opened", async () => {
+    render(<TextExtractor />);
+    const content = "first\r\nsecond\r\nthird 192.0.2.7\r\n";
+    // jsdom has no File.text().
+    const file = Object.assign(new File([content], "win.log", { type: "text/plain" }), { text: async () => content });
+    fireEvent.change(screen.getByLabelText("Open a text file"), { target: { files: [file] } });
+    fireEvent.click(await screen.findByRole("button", { name: "192.0.2.7" }));
+    const input = screen.getByLabelText("Text") as HTMLTextAreaElement;
+    // A browser textarea holds LF only, so the stored text must not keep CR.
+    expect(input.value).toBe("first\nsecond\nthird 192.0.2.7\n");
+    expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe("192.0.2.7");
+  });
+
   it("collapses a group", async () => {
     render(<TextExtractor />);
     type("8.8.8.8");
