@@ -4,6 +4,7 @@
  */
 import { base64ToBytes } from "@/utils/base64";
 import { formatBytes } from "@/utils/hash";
+import { bytesToHex } from "@/utils/hexdump";
 
 export type CompressionFormat = "gzip" | "deflate" | "deflate-raw" | "brotli" | "zstd" | "lz4" | "bzip2";
 
@@ -408,11 +409,7 @@ export function decodeUtf8(bytes: Uint8Array): string | null {
   }
 }
 
-export function bytesToHex(bytes: Uint8Array): string {
-  let hex = "";
-  for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
-  return hex;
-}
+export { bytesToHex };
 
 /** Hex bytes, 16 per line, for at most `limit` bytes. */
 export function hexPreview(bytes: Uint8Array, limit = 4096): string {

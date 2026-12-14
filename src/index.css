@@ -676,3 +676,18 @@ code, pre, kbd, samp, .font-mono { font-family: var(--font-code); font-feature-s
 .format-toolbar-divider { width: 1px; height: 16px; margin: 0 6px; background: hsl(var(--border)); }
 .format-button[aria-pressed="true"] { color: hsl(var(--primary)); background: hsl(var(--primary) / .12); }
 .format-button[aria-pressed="true"]:hover { color: hsl(var(--primary)); background: hsl(var(--primary) / .18); }
+/* Hex Viewer: a virtual grid with absolutely placed rows of a fixed 20 px height. */
+.hex-grid { flex: 1; min-height: 0; overflow: auto; font: 12px/20px var(--font-code); cursor: default; user-select: none; }
+.hex-grid:focus-visible { outline-offset: -2px; }
+.hex-spacer { position: relative; }
+.hex-row { position: absolute; left: 0; height: 20px; display: flex; gap: 2ch; padding: 0 16px; white-space: pre; }
+.hex-offset { color: hsl(var(--muted-foreground)); }
+.hex-cells { display: inline-block; flex-shrink: 0; }
+.hex-byte[data-hover], .hex-char[data-hover] { background: hsl(var(--primary) / .14); }
+.dark .hex-byte[data-hover], .dark .hex-char[data-hover] { background: hsl(var(--primary) / .24); }
+.hex-byte[data-selected], .hex-char[data-selected], .hex-gap[data-selected] { background: hsl(var(--primary) / .3); color: hsl(var(--foreground)); }
+.hex-grid:focus-visible :is(.hex-byte, .hex-char, .hex-gap)[data-selected] { background: hsl(var(--primary) / .42); }
+.hex-values { display: flex; flex-wrap: wrap; flex-shrink: 0; gap: 4px 16px; padding: 7px 16px; border-top: 1px solid hsl(var(--border) / .7); font-size: 11px; min-height: 32px; }
+.hex-values > div { display: flex; gap: 6px; min-width: 0; }
+.hex-values dt { color: hsl(var(--muted-foreground)); }
+.hex-values dd { font-family: var(--font-code); }
