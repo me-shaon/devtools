@@ -202,11 +202,19 @@ async function zstdDecompress(input: Uint8Array, maxBytes: number): Promise<Uint
 
 const LZ4_BLOCK_SIZES: Record<number, number> = { 4: 1 << 16, 5: 1 << 18, 6: 1 << 20, 7: 1 << 22 };
 
+interface Lz4Block {
+  /** Where the block data starts. */
+  at: number;
+  size: number;
+  /** False for a block that the frame stores as it is. */
+  compressed: boolean;
+}
+
 /**
- * Walks the blocks of LZ4 frames and returns the largest size they can decode to.
- * lz4js does no bounds checks, so this makes sure that it only sees whole frames.
+ * Walks the blocks of one LZ4 frame. Returns the blocks and the largest size they can decode to.
+ * lz4js does no bounds checks, so this makes sure that it only sees whole blocks.
  */
-function lz4FrameBound(bytes: Uint8Array): number {
+function lz4FrameBlocks(bytes: Uint8Array): { blocks: Lz4Block[]; bound: number } {
   const u32 = (at: number) => {
     if (at + 4 > bytes.length) throw new Error("cut short");
     return (bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16) | (bytes[at + 3] << 24)) >>> 0;
@@ -218,29 +226,44 @@ function lz4FrameBound(bytes: Uint8Array): number {
   if (flags & 0x01) throw new Error("dictionary");
   let at = 6 + (flags & 0x08 ? 8 : 0) + 1;
   let bound = 0;
+  const blocks: Lz4Block[] = [];
   for (;;) {
     const word = u32(at);
     at += 4;
     if (word === 0) break;
     const size = word & 0x7fffffff;
+    const compressed = !(word & 0x80000000);
     if (size > maxBlock) throw new Error("block too large");
-    bound += word & 0x80000000 ? size : maxBlock;
+    bound += compressed ? maxBlock : size;
+    blocks.push({ at, size, compressed });
+    // The block checksum, when the frame has one, comes after the block data.
     at += size + (flags & 0x10 ? 4 : 0);
     if (at > bytes.length) throw new Error("cut short");
   }
   at += flags & 0x04 ? 4 : 0;
   if (at > bytes.length) throw new Error("cut short");
   if (at !== bytes.length) throw new Error("trailing data");
-  return bound;
+  return { blocks, bound };
 }
 
 async function lz4Decompress(input: Uint8Array, maxBytes: number): Promise<Uint8Array> {
-  const bound = lz4FrameBound(input);
+  const { blocks, bound } = lz4FrameBlocks(input);
   const lz4 = await import("lz4js");
   // Bytes past the end of a typed array are dropped, so the buffer never grows past the limit.
   const output = new Uint8Array(Math.min(bound, maxBytes + 1));
-  const size: number = lz4.decompressFrame(input, output);
-  if (size > maxBytes) throw new OutputTooLargeError(maxBytes);
+  // The blocks are decoded here one by one. lz4js decompressFrame reads a block checksum
+  // in the wrong place, so a frame from `lz4 -BX` came out as wrong bytes.
+  let size = 0;
+  for (const block of blocks) {
+    if (block.compressed) {
+      size = lz4.decompressBlock(input, output, block.at, block.size, size);
+    } else {
+      const room = Math.max(0, output.length - size);
+      output.set(input.subarray(block.at, block.at + Math.min(block.size, room)), size);
+      size += block.size;
+    }
+    if (size > maxBytes) throw new OutputTooLargeError(maxBytes);
+  }
   return output.slice(0, size);
 }
 
