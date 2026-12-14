@@ -240,6 +240,15 @@ describe("ZIP and TAR", () => {
     expect(decodeUtf8(listing.entries[2].data())).toBe("first file\n");
   });
 
+  it("reads non-ASCII paths from pax records", async () => {
+    // macOS: tar --format pax --uid 0 --gid 0 --uname root --gname root -cf p.tar café.txt données; gzip -9 -n -c p.tar | base64
+    // A pax record length counts UTF-8 bytes, and "é" is two bytes.
+    const pax = new Uint8Array(gunzipSync(Buffer.from("H4sIAAAAAAACA+2Xy2rCQBiF0y6z6DPMptvkn1smWQjaCxhwoS0ILgcdUWhMiNOSJ+i7+By+VTdtQtFCNF5Ag8X5NkP4OZDhcObMdGXWVnKkUncox8uFozNtnRoA8BhDxZpTXgEoYQhzCkJw8AggwBy4sFBm1cD7XMs0/5U0jnfufN+8vLl/AvZRIvWksXbfJgEa6mmkGlgEgjBBhef4nHCfMWZTQHLbEPuBjwtpVCnlAnXCh9bLYzvsPzuZ1Dp1hnHkyCR5U06Sxh9qJmdD1Wj1wtbTtN9y3STqhQObBeg1F3UGu0Q3t9bdffP7a9z8tC3DwZwv9YfnH0CU8k8xMAuByf/5/Y/HY6VMZK6V7rr/R/Fstlyo+VnyLzg/rv8Bm/6vs/9X7rtV/e8RUt3/lPrcY1X9/ys1/X+JrH0/b//vzH/xsdH/1ELc5L8+//+KQE9OfCPc+/6jXsl/kSvM+V8HxCud/yv3i6N+aw9wjkFUFYGHfcyCYhpVa00TXGD+T576Y95/m/c/ws37rw60kiYlBoPBcIX8AF2VBO8AGgAA", "base64")));
+    const { entries } = await listArchive(pax);
+    expect(entries.map((entry) => entry.path)).toEqual(["café.txt", "données/", "données/thé.txt"]);
+    expect(decodeUtf8(entries[2].data())).toBe("tea\n");
+  });
+
   it("reads the modified time from a TAR header", async () => {
     const { entries } = await listArchive(tar);
     expect(entries[2].modified).toBeInstanceOf(Date);

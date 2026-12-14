@@ -29,18 +29,23 @@ const checksumMatches = (header: Uint8Array) => {
   return sum === number(header.subarray(148, 156));
 };
 
-/** The path from pax records, which have the form "<length> <key>=<value>\n". */
+/**
+ * The path from pax records, which have the form "<length> <key>=<value>\n".
+ * The length counts UTF-8 bytes, so the records are split on the bytes and each value is decoded alone.
+ */
 const paxPath = (data: Uint8Array) => {
-  const records = new TextDecoder().decode(data);
+  const decoder = new TextDecoder();
   let at = 0;
   let path: string | null = null;
-  while (at < records.length) {
-    const space = records.indexOf(" ", at);
-    const length = parseInt(records.slice(at, space), 10);
-    if (space === -1 || !(length > 0)) break;
-    const record = records.slice(space + 1, at + length - 1);
-    const eq = record.indexOf("=");
-    if (record.slice(0, eq) === "path") path = record.slice(eq + 1);
+  while (at < data.length) {
+    const space = data.indexOf(0x20, at);
+    if (space === -1) break;
+    const length = parseInt(decoder.decode(data.subarray(at, space)), 10);
+    if (!(length > 0) || at + length > data.length) break;
+    // The record ends with a new line, which is not part of the value.
+    const record = data.subarray(space + 1, at + length - 1);
+    const eq = record.indexOf(0x3d);
+    if (eq !== -1 && decoder.decode(record.subarray(0, eq)) === "path") path = decoder.decode(record.subarray(eq + 1));
     at += length;
   }
   return path;
