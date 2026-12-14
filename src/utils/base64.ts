@@ -1,6 +1,7 @@
 /**
  * Base64 utility functions for text, bytes, and data URIs
  */
+import { detectFileType } from './file-signatures';
 
 export interface EncodeOptions {
   /** Use the URL-safe alphabet (- and _) and drop the padding. */
@@ -156,16 +157,7 @@ export function extensionForMime(mimeType: string): string {
  * Detect common file types from magic bytes. Returns null when unknown.
  */
 export function sniffMimeType(bytes: Uint8Array): string | null {
-  const startsWith = (sig: number[]) => sig.every((b, i) => bytes[i] === b);
-  if (startsWith([0x89, 0x50, 0x4e, 0x47])) return 'image/png';
-  if (startsWith([0xff, 0xd8, 0xff])) return 'image/jpeg';
-  if (startsWith([0x47, 0x49, 0x46, 0x38])) return 'image/gif';
-  if (startsWith([0x25, 0x50, 0x44, 0x46])) return 'application/pdf';
-  if (startsWith([0x50, 0x4b, 0x03, 0x04])) return 'application/zip';
-  if (startsWith([0x52, 0x49, 0x46, 0x46]) && bytes[8] === 0x57 && bytes[9] === 0x45) {
-    return 'image/webp';
-  }
-  return null;
+  return detectFileType(bytes)[0]?.mime ?? null;
 }
 
 export interface BasicAuth {

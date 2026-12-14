@@ -4,6 +4,7 @@
  */
 import { base64ToBytes } from "@/utils/base64";
 import { formatBytes } from "@/utils/hash";
+import { hasSignature } from "@/utils/file-signatures";
 import { bytesToHex } from "@/utils/hexdump";
 
 export type CompressionFormat = "gzip" | "deflate" | "deflate-raw" | "brotli" | "zstd" | "lz4" | "bzip2";
@@ -49,28 +50,20 @@ export class OutputTooLargeError extends Error {
   }
 }
 
-const isGzip = (bytes: Uint8Array) => bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+
+const isGzip = (bytes: Uint8Array) => hasSignature(bytes, "gzip");
 
 // A zlib header uses compression method 8 and its two bytes are a multiple of 31.
 const isZlib = (bytes: Uint8Array) =>
   bytes.length >= 2 && (bytes[0] & 0x0f) === 8 && bytes[0] >> 4 <= 7 && ((bytes[0] << 8) | bytes[1]) % 31 === 0;
 
-const startsWith = (bytes: Uint8Array, magic: number[], at = 0) =>
-  bytes.length >= at + magic.length && magic.every((byte, i) => bytes[at + i] === byte);
-
-const isZstd = (bytes: Uint8Array) => startsWith(bytes, [0x28, 0xb5, 0x2f, 0xfd]);
-const isLz4 = (bytes: Uint8Array) => startsWith(bytes, [0x04, 0x22, 0x4d, 0x18]);
-const isBzip2 = (bytes: Uint8Array) => startsWith(bytes, [0x42, 0x5a, 0x68]) && bytes.length > 3 && bytes[3] >= 0x31 && bytes[3] <= 0x39;
 
 /**
  * Finds the format from the magic bytes. Brotli has no magic bytes, so it is never found here.
  * Data without a header is taken as raw deflate.
  */
 export function detectFormat(bytes: Uint8Array): CompressionFormat {
-  if (isZstd(bytes)) return "zstd";
-  if (isLz4(bytes)) return "lz4";
-  if (isBzip2(bytes)) return "bzip2";
-  if (isGzip(bytes)) return "gzip";
+  for (const format of ["zstd", "lz4", "bzip2", "gzip"] as const) if (hasSignature(bytes, format)) return format;
   if (isZlib(bytes)) return "deflate";
   return "deflate-raw";
 }
@@ -331,8 +324,8 @@ export interface ArchiveEntry {
 
 /** Finds a ZIP or TAR archive from its magic bytes. */
 export function detectArchive(bytes: Uint8Array): ArchiveKind | null {
-  if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) || startsWith(bytes, [0x50, 0x4b, 0x05, 0x06])) return "zip";
-  if (startsWith(bytes, [0x75, 0x73, 0x74, 0x61, 0x72], 257)) return "tar";
+  if (hasSignature(bytes, "zip") || hasSignature(bytes, "zip-empty")) return "zip";
+  if (hasSignature(bytes, "tar")) return "tar";
   return null;
 }
 

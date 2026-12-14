@@ -691,3 +691,9 @@ code, pre, kbd, samp, .font-mono { font-family: var(--font-code); font-feature-s
 .hex-values > div { display: flex; gap: 6px; min-width: 0; }
 .hex-values dt { color: hsl(var(--muted-foreground)); }
 .hex-values dd { font-family: var(--font-code); }
+/* File Inspector: a virtual list of strings with absolutely placed rows of a fixed 22 px height. */
+.strings-list { flex: 1; min-height: 0; overflow: auto; font: 12px/22px var(--font-code); }
+.strings-list:focus-visible { outline-offset: -2px; }
+.strings-row { position: absolute; left: 0; right: 0; height: 22px; display: flex; gap: 2ch; padding: 0 16px; white-space: pre; }
+.strings-row > :not(:last-child) { flex-shrink: 0; }
+.file-summary-row { grid-template-columns: 72px 1fr auto; }

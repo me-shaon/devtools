@@ -22,6 +22,7 @@ describe("tool registration", () => {
     "keycode-info",
     "ascii-art",
     "hex-viewer",
+    "file-inspector",
   ] as const)("registers %s for discovery and lazy loading", (id) => {
     expect(ALL_TOOLS.find((t) => t.id === id)?.keywords.length).toBeGreaterThan(
       0,
