@@ -697,3 +697,21 @@ code, pre, kbd, samp, .font-mono { font-family: var(--font-code); font-feature-s
 .strings-row { position: absolute; left: 0; right: 0; height: 22px; display: flex; gap: 2ch; padding: 0 16px; white-space: pre; }
 .strings-row > :not(:last-child) { flex-shrink: 0; }
 .file-summary-row { grid-template-columns: 72px 1fr auto; }
+/* Extractor: kind checkboxes, collapsible result groups and hit rows. */
+.extract-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; min-width: 0; font-size: 12px; }
+.extract-kinds label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.extract-group + .extract-group { border-top: 1px solid hsl(var(--border) / .5); }
+.extract-group-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 2px; padding: 4px 12px 4px 8px; background: var(--surface-editor); }
+.extract-group-toggle { display: inline-flex; flex: 1; min-width: 0; align-items: center; gap: 6px; padding: 4px; border-radius: 5px; font-size: 12px; font-weight: 600; text-align: left; }
+.extract-group-toggle:hover { background: hsl(var(--accent)); }
+.extract-count { color: hsl(var(--muted-foreground)); font-weight: 400; font-variant-numeric: tabular-nums; }
+.extract-hits { padding: 0 0 8px; font: 12px/24px var(--font-code); }
+.extract-hits li { display: flex; align-items: baseline; gap: 12px; padding: 0 16px 0 30px; }
+.extract-hit { min-width: 0; overflow-wrap: anywhere; text-align: left; border-radius: 3px; }
+.extract-hit:hover { color: hsl(var(--primary)); text-decoration: underline; }
+.extract-meta { flex-shrink: 0; color: hsl(var(--muted-foreground)); font-family: var(--font-ui); font-size: 11px; }
+.extract-line { margin-left: auto; }
+.extract-more { color: hsl(var(--muted-foreground)); font-family: var(--font-ui); }
+/* Group actions show on hover or focus, so the same two labels do not repeat down the list. */
+.extract-group-header .copy-button { opacity: 0; }
+.extract-group:hover .copy-button, .extract-group-header:focus-within .copy-button, .extract-group-header .copy-button[data-copied] { opacity: 1; }

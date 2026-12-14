@@ -122,6 +122,14 @@ describe("detectPastedContent", () => {
     expect(detectPastedContent("https://example.com/path?url=https%3A%2F%2Fexample.org", ids)).toEqual([{ toolId: "url-encoder", label: "a URL", score: 80 }]);
   });
 
+  it("sends defanged indicators to the Extractor", () => {
+    expect(detectPastedContent("hxxps[://]evil[.]com/payload", ids)[0]).toEqual({ toolId: "text-extractor", label: "defanged indicators", score: 88 });
+    expect(first("C2 servers:\nhxxp://203.0.113[.]9/a\nbad[.]example[.]net")).toBe("text-extractor");
+    expect(first("Block evil[.]com and 198.51.100[.]7")).toBe("text-extractor");
+    expect(first("https://example.com/a")).toBe("url-encoder");
+    expect(detectPastedContent("const re = /x[.]y/;", ids).map((s) => s.toolId)).not.toContain("text-extractor");
+  });
+
   it("sends a valid IBAN to the Checksum tool", () => {
     expect(detectPastedContent("GB82 WEST 1234 5698 7654 32", ids)[0]).toEqual({ toolId: "checksum", label: "an IBAN", score: 85 });
     expect(first("DE89370400440532013000")).toBe("checksum");

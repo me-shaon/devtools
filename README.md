@@ -1,6 +1,6 @@
 # DevTools
 
-A desktop workspace with 73 developer utilities for macOS, Windows, and Linux. Format JSON, inspect tokens and certificates, convert data, generate code, and prepare text and images for AI workflows with local processing.
+A desktop workspace with 74 developer utilities for macOS, Windows, and Linux. Format JSON, inspect tokens and certificates, convert data, generate code, and prepare text and images for AI workflows with local processing.
 
 ![DevTools — everyday developer tools in one free, offline app for macOS, Windows, and Linux. Your data never leaves your computer.](assets/readme-banner.jpg)
 
@@ -155,6 +155,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 - **API Formatter** - Format REST and GraphQL responses with tree view and search
 - **String Inspector** - Count characters, words, lines, and bytes, find hidden Unicode characters, check Unicode normalization (NFC, NFD, NFKC, NFKD), and show Shannon entropy and character frequency
 - **Line Tools** - Filter, sort, reverse, dedupe, trim, and shuffle lines, and compare two lists. Split, join, wrap, replace, sum, or multiply lines in Transform mode
+- **Extractor** - Find IPs, emails, URLs, domains, hashes, MAC addresses, file paths, UUIDs, dates, Luhn-checked card numbers and phone numbers in logs or any text. Copy each list as text, CSV or JSON. Defang indicators as `hxxps[://]evil[.]com` for safe sharing, or refang them
 - **ASCII Art** - Turn text into FIGlet banners in 6 fonts for READMEs, CLI start screens, and code comments. Wrap the art in `//`, `#`, or `/* */` comments
 
 ### AI Tools
