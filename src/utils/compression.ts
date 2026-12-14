@@ -1,21 +1,41 @@
 /**
  * GZIP, zlib, and raw deflate with the built-in CompressionStream and DecompressionStream.
+ * Brotli, Zstandard, LZ4, bzip2, LZ-String, ZIP and TAR load their code with import() only when used.
  */
 import { base64ToBytes } from "@/utils/base64";
 import { formatBytes } from "@/utils/hash";
 
-export type CompressionFormat = "gzip" | "deflate" | "deflate-raw";
+export type CompressionFormat = "gzip" | "deflate" | "deflate-raw" | "brotli" | "zstd" | "lz4" | "bzip2";
 
 export const FORMAT_LABELS: Record<CompressionFormat, string> = {
   gzip: "GZIP",
   deflate: "zlib",
   "deflate-raw": "raw deflate",
+  brotli: "Brotli",
+  zstd: "Zstandard",
+  lz4: "LZ4",
+  bzip2: "bzip2",
 };
 
 export const FORMAT_EXTENSIONS: Record<CompressionFormat, string> = {
   gzip: "gz",
   deflate: "zz",
   "deflate-raw": "deflate",
+  brotli: "br",
+  zstd: "zst",
+  lz4: "lz4",
+  bzip2: "bz2",
+};
+
+/** The directions each format supports. bzip2 has no encoder here. */
+export const FORMAT_CAPS: Record<CompressionFormat, { compress: boolean; decompress: boolean }> = {
+  gzip: { compress: true, decompress: true },
+  deflate: { compress: true, decompress: true },
+  "deflate-raw": { compress: true, decompress: true },
+  brotli: { compress: true, decompress: true },
+  zstd: { compress: true, decompress: true },
+  lz4: { compress: true, decompress: true },
+  bzip2: { compress: false, decompress: true },
 };
 
 /** Decompression stops past this size, so a small bomb cannot fill the memory. */
@@ -34,8 +54,21 @@ const isGzip = (bytes: Uint8Array) => bytes.length >= 2 && bytes[0] === 0x1f && 
 const isZlib = (bytes: Uint8Array) =>
   bytes.length >= 2 && (bytes[0] & 0x0f) === 8 && bytes[0] >> 4 <= 7 && ((bytes[0] << 8) | bytes[1]) % 31 === 0;
 
-/** Finds the format from the magic bytes. Data without a header is taken as raw deflate. */
+const startsWith = (bytes: Uint8Array, magic: number[], at = 0) =>
+  bytes.length >= at + magic.length && magic.every((byte, i) => bytes[at + i] === byte);
+
+const isZstd = (bytes: Uint8Array) => startsWith(bytes, [0x28, 0xb5, 0x2f, 0xfd]);
+const isLz4 = (bytes: Uint8Array) => startsWith(bytes, [0x04, 0x22, 0x4d, 0x18]);
+const isBzip2 = (bytes: Uint8Array) => startsWith(bytes, [0x42, 0x5a, 0x68]) && bytes.length > 3 && bytes[3] >= 0x31 && bytes[3] <= 0x39;
+
+/**
+ * Finds the format from the magic bytes. Brotli has no magic bytes, so it is never found here.
+ * Data without a header is taken as raw deflate.
+ */
 export function detectFormat(bytes: Uint8Array): CompressionFormat {
+  if (isZstd(bytes)) return "zstd";
+  if (isLz4(bytes)) return "lz4";
+  if (isBzip2(bytes)) return "bzip2";
   if (isGzip(bytes)) return "gzip";
   if (isZlib(bytes)) return "deflate";
   return "deflate-raw";
@@ -80,6 +113,16 @@ export function parseEncodedInput(text: string): EncodedInput {
   return { bytes, encoding: "base64", nested: false };
 }
 
+const concat = (chunks: Uint8Array[], total: number) => {
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return output;
+};
+
 async function pipe(stream: CompressionStream | DecompressionStream, input: Uint8Array, maxBytes: number): Promise<Uint8Array> {
   const writer = stream.writable.getWriter();
   // Errors also reach the reader below, so these promises only need a handler.
@@ -98,22 +141,159 @@ async function pipe(stream: CompressionStream | DecompressionStream, input: Uint
     }
     chunks.push(value);
   }
-  const output = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    output.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return output;
+  return concat(chunks, total);
 }
 
-export function compressBytes(bytes: Uint8Array, format: CompressionFormat): Promise<Uint8Array> {
-  return pipe(new CompressionStream(format), bytes, Number.POSITIVE_INFINITY);
+/** Lets the browser paint between chunks of slow work. */
+const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+const WORK_CHUNK = 1 << 20;
+
+const loadBrotli = () => import("brotli-wasm").then((m) => m.default);
+
+let zstdReady: Promise<typeof import("@bokuweb/zstd-wasm")> | null = null;
+const loadZstdEncoder = () => {
+  zstdReady ??= import("@bokuweb/zstd-wasm").then(async (zstd) => {
+    await zstd.init();
+    return zstd;
+  });
+  return zstdReady.catch((err) => {
+    zstdReady = null;
+    throw err;
+  });
+};
+
+async function brotliDecompress(input: Uint8Array, maxBytes: number): Promise<Uint8Array> {
+  const brotli = await loadBrotli();
+  const stream = new brotli.DecompressStream();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let offset = 0;
+  try {
+    for (;;) {
+      const result = stream.decompress(input.subarray(offset), WORK_CHUNK);
+      offset += result.input_offset;
+      total += result.buf.length;
+      if (total > maxBytes) throw new OutputTooLargeError(maxBytes);
+      chunks.push(result.buf);
+      if (result.code === brotli.BrotliStreamResultCode.ResultSuccess) break;
+      // All input was given, so a request for more means the data is cut short.
+      if (result.code === brotli.BrotliStreamResultCode.NeedsMoreInput) throw new Error("cut short");
+      await yieldToUi();
+    }
+  } finally {
+    stream.free();
+  }
+  return concat(chunks, total);
+}
+
+async function zstdDecompress(input: Uint8Array, maxBytes: number): Promise<Uint8Array> {
+  const { Decompress } = await import("fzstd");
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  const stream = new Decompress((chunk) => {
+    total += chunk.length;
+    if (total > maxBytes) throw new OutputTooLargeError(maxBytes);
+    // fzstd can reuse its buffer for the next chunk, so keep a copy.
+    chunks.push(chunk.slice());
+  });
+  for (let offset = 0; offset < input.length || offset === 0; offset += WORK_CHUNK) {
+    const end = Math.min(offset + WORK_CHUNK, input.length);
+    stream.push(input.subarray(offset, end), end >= input.length);
+    if (end >= input.length) break;
+    await yieldToUi();
+  }
+  return concat(chunks, total);
+}
+
+const LZ4_BLOCK_SIZES: Record<number, number> = { 4: 1 << 16, 5: 1 << 18, 6: 1 << 20, 7: 1 << 22 };
+
+/**
+ * Walks the blocks of LZ4 frames and returns the largest size they can decode to.
+ * lz4js does no bounds checks, so this makes sure that it only sees whole frames.
+ */
+function lz4FrameBound(bytes: Uint8Array): number {
+  const u32 = (at: number) => {
+    if (at + 4 > bytes.length) throw new Error("cut short");
+    return (bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16) | (bytes[at + 3] << 24)) >>> 0;
+  };
+  if (u32(0) !== 0x184d2204 || bytes.length < 7) throw new Error("not a frame");
+  const flags = bytes[4];
+  const maxBlock = LZ4_BLOCK_SIZES[(bytes[5] >> 4) & 7];
+  if (flags >> 6 !== 1 || !maxBlock) throw new Error("unknown version");
+  if (flags & 0x01) throw new Error("dictionary");
+  let at = 6 + (flags & 0x08 ? 8 : 0) + 1;
+  let bound = 0;
+  for (;;) {
+    const word = u32(at);
+    at += 4;
+    if (word === 0) break;
+    const size = word & 0x7fffffff;
+    if (size > maxBlock) throw new Error("block too large");
+    bound += word & 0x80000000 ? size : maxBlock;
+    at += size + (flags & 0x10 ? 4 : 0);
+    if (at > bytes.length) throw new Error("cut short");
+  }
+  at += flags & 0x04 ? 4 : 0;
+  if (at > bytes.length) throw new Error("cut short");
+  if (at !== bytes.length) throw new Error("trailing data");
+  return bound;
+}
+
+async function lz4Decompress(input: Uint8Array, maxBytes: number): Promise<Uint8Array> {
+  const bound = lz4FrameBound(input);
+  const lz4 = await import("lz4js");
+  // Bytes past the end of a typed array are dropped, so the buffer never grows past the limit.
+  const output = new Uint8Array(Math.min(bound, maxBytes + 1));
+  const size: number = lz4.decompressFrame(input, output);
+  if (size > maxBytes) throw new OutputTooLargeError(maxBytes);
+  return output.slice(0, size);
+}
+
+async function bzip2Decompress(input: Uint8Array, maxBytes: number): Promise<Uint8Array> {
+  const { bunzip2 } = await import("@/utils/bzip2");
+  return bunzip2(input, maxBytes, () => new OutputTooLargeError(maxBytes), yieldToUi);
+}
+
+/**
+ * Compresses bytes in the given format.
+ * @throws Error for a format that has no encoder (see FORMAT_CAPS)
+ */
+export async function compressBytes(bytes: Uint8Array, format: CompressionFormat): Promise<Uint8Array> {
+  switch (format) {
+    case "brotli":
+      return (await loadBrotli()).compress(bytes, { quality: 11 });
+    case "zstd":
+      return (await loadZstdEncoder()).compress(bytes, 19);
+    case "lz4": {
+      const lz4 = await import("lz4js");
+      return new Uint8Array(lz4.compress(bytes));
+    }
+    case "bzip2":
+      throw new Error("This tool cannot write bzip2. It can only read it.");
+    default:
+      return pipe(new CompressionStream(format), bytes, Number.POSITIVE_INFINITY);
+  }
 }
 
 export interface DecompressResult {
   bytes: Uint8Array;
   format: CompressionFormat;
+}
+
+function decompressAs(bytes: Uint8Array, format: CompressionFormat, maxBytes: number): Promise<Uint8Array> {
+  switch (format) {
+    case "brotli":
+      return brotliDecompress(bytes, maxBytes);
+    case "zstd":
+      return zstdDecompress(bytes, maxBytes);
+    case "lz4":
+      return lz4Decompress(bytes, maxBytes);
+    case "bzip2":
+      return bzip2Decompress(bytes, maxBytes);
+    default:
+      return pipe(new DecompressionStream(format), bytes, maxBytes);
+  }
 }
 
 /**
@@ -127,14 +307,82 @@ export async function decompress(
 ): Promise<DecompressResult> {
   const used = format === "auto" ? detectFormat(bytes) : format;
   try {
-    return { bytes: await pipe(new DecompressionStream(used), bytes, maxBytes), format: used };
+    return { bytes: await decompressAs(bytes, used, maxBytes), format: used };
   } catch (err) {
     if (err instanceof OutputTooLargeError) throw err;
     if (format === "auto" && used === "deflate-raw") {
-      throw new Error("The data is not GZIP, zlib, or raw deflate. Check that you copied all of it.");
+      throw new Error("The data is not GZIP, zlib, or raw deflate. Check that you copied all of it. For Brotli, pick it under Other.");
     }
     throw new Error(`The data is not valid ${FORMAT_LABELS[used]}. It is corrupt, cut short, or in a different format.`);
   }
+}
+
+export type ArchiveKind = "zip" | "tar";
+
+export interface ArchiveEntry {
+  path: string;
+  size: number;
+  isDir: boolean;
+  modified?: Date;
+  /** The bytes of the entry. A ZIP entry is decompressed on each call. */
+  data(): Uint8Array;
+}
+
+/** Finds a ZIP or TAR archive from its magic bytes. */
+export function detectArchive(bytes: Uint8Array): ArchiveKind | null {
+  if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) || startsWith(bytes, [0x50, 0x4b, 0x05, 0x06])) return "zip";
+  if (startsWith(bytes, [0x75, 0x73, 0x74, 0x61, 0x72], 257)) return "tar";
+  return null;
+}
+
+/**
+ * Lists the files and folders in a ZIP or TAR archive.
+ * @throws OutputTooLargeError when the files add up to more than maxBytes, or Error when the archive is corrupt
+ */
+export async function listArchive(bytes: Uint8Array, maxBytes = MAX_OUTPUT_BYTES): Promise<{ kind: ArchiveKind; entries: ArchiveEntry[] }> {
+  const kind = detectArchive(bytes);
+  if (!kind) throw new Error("The data is not a ZIP or TAR archive.");
+  const { readTar, readZip } = await import("@/utils/archive");
+  const entries = kind === "zip" ? readZip(bytes, maxBytes) : readTar(bytes);
+  const total = entries.reduce((sum, entry) => sum + entry.size, 0);
+  if (total > maxBytes) throw new OutputTooLargeError(maxBytes);
+  return { kind, entries };
+}
+
+export type LzStringVariant = "base64" | "uri" | "utf16";
+
+const loadLzString = () => import("lz-string").then((m) => m.default ?? m);
+
+/** Compresses text with LZ-String, as Base64, as text safe for a URL, or as UTF-16 characters. */
+export async function lzStringCompress(text: string, variant: LzStringVariant): Promise<string> {
+  const lz = await loadLzString();
+  if (variant === "base64") return lz.compressToBase64(text);
+  if (variant === "uri") return lz.compressToEncodedURIComponent(text);
+  return lz.compressToUTF16(text);
+}
+
+/**
+ * Decompresses LZ-String text.
+ * @throws Error when LZ-String gives no result, which means the text is not LZ-String in this variant
+ */
+export async function lzStringDecompress(text: string, variant: LzStringVariant, maxBytes = MAX_OUTPUT_BYTES): Promise<string> {
+  const lz = await loadLzString();
+  const input = variant === "utf16" ? text : text.trim();
+  let result: string | null = null;
+  try {
+    result =
+      variant === "base64"
+        ? lz.decompressFromBase64(input)
+        : variant === "uri"
+          ? lz.decompressFromEncodedURIComponent(input)
+          : lz.decompressFromUTF16(input);
+  } catch {
+    result = null;
+  }
+  if (!result) throw new Error("The text is not LZ-String data in this variant. Check the variant and that you copied all of it.");
+  // A UTF-16 code unit becomes at most 3 bytes of UTF-8.
+  if (result.length * 3 > maxBytes && new TextEncoder().encode(result).length > maxBytes) throw new OutputTooLargeError(maxBytes);
+  return result;
 }
 
 /** The original file name stored in a gzip header (the FNAME field), if any. */

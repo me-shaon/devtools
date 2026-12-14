@@ -118,7 +118,7 @@ From a terminal on macOS, run `open "devtoolsapp://open/hash-generator"`. On Lin
 - **HTML to JSX** - Convert HTML markup into React JSX
 - **SVG to CSS** - Shrink an SVG with SVGO, then turn it into a small data URI and ready CSS for backgrounds and masks
 - **PHP Tools** - Convert serialize() data, session data, and PHP arrays to JSON and back, and repair broken string lengths
-- **Compression** - Decompress GZIP, zlib, and raw deflate from Base64, hex, or a .gz file, and compress text back, with format detection
+- **Compression** - Decompress GZIP, zlib, raw deflate, Brotli, Zstandard, LZ4 and bzip2 from Base64, hex, or a file, and compress text back, with format detection. Also LZ-String, and file lists with extraction for ZIP and TAR archives
 - **cURL to Code** - Convert a cURL command to fetch, Node, Python, Go, PHP, Rust, or HTTPie code
 - **Docker Run to Compose** - Turn one or more docker run commands into a compose.yaml file, with a warning for each flag that Compose cannot express
 

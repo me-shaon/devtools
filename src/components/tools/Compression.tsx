@@ -14,17 +14,29 @@ import {
   compressBytes,
   decodeUtf8,
   decompress,
+  detectArchive,
+  FORMAT_CAPS,
   FORMAT_EXTENSIONS,
   FORMAT_LABELS,
   gzipOriginalName,
   hexPreview,
+  listArchive,
+  lzStringCompress,
+  lzStringDecompress,
   parseEncodedInput,
   ratioLabel,
+  type ArchiveEntry,
+  type ArchiveKind,
   type CompressionFormat,
+  type LzStringVariant,
 } from "@/utils/compression";
 
 type Mode = "decompress" | "compress";
 type Encoding = "base64" | "hex";
+type BuiltInFormat = "gzip" | "deflate" | "deflate-raw";
+/** "other" uses the format picked in the Other list. */
+type FormatTab = BuiltInFormat | "other";
+type OtherFormat = "brotli" | "zstd" | "lz4" | "bzip2" | "lz-string";
 
 interface OpenedFile {
   name: string;
@@ -34,14 +46,29 @@ interface OpenedFile {
 interface Decompressed {
   input: Uint8Array;
   output: Uint8Array;
-  format: CompressionFormat;
+  /** Null for a ZIP or TAR archive that was not compressed. */
+  format: CompressionFormat | "lz-string" | null;
   text: string | null;
   notice: string;
+  /** Set when the data is a ZIP or TAR archive, or decompresses to one. */
+  archive?: { kind: ArchiveKind; entries: ArchiveEntry[] };
 }
 
 const HEX_PREVIEW_BYTES = 4096;
-const FORMATS: CompressionFormat[] = ["gzip", "deflate", "deflate-raw"];
-const TAB_LABELS: Record<CompressionFormat, string> = { gzip: "GZIP", deflate: "zlib", "deflate-raw": "Raw deflate" };
+const FORMATS: BuiltInFormat[] = ["gzip", "deflate", "deflate-raw"];
+const TAB_LABELS: Record<BuiltInFormat, string> = { gzip: "GZIP", deflate: "zlib", "deflate-raw": "Raw deflate" };
+const OTHER_FORMATS: OtherFormat[] = ["brotli", "zstd", "lz4", "bzip2", "lz-string"];
+const OTHER_LABELS: Record<OtherFormat, string> = { brotli: "Brotli", zstd: "Zstandard", lz4: "LZ4", bzip2: "bzip2", "lz-string": "LZ-String" };
+const LZ_VARIANTS: { id: LzStringVariant; label: string }[] = [
+  { id: "base64", label: "Base64" },
+  { id: "uri", label: "URI component" },
+  { id: "utf16", label: "UTF-16" },
+];
+const ARCHIVE_LABELS: Record<ArchiveKind, string> = { zip: "ZIP", tar: "TAR" };
+
+const canCompress = (format: OtherFormat) => format === "lz-string" || FORMAT_CAPS[format].compress;
+const otherOptionLabel = (format: OtherFormat) => `${OTHER_LABELS[format]}${canCompress(format) ? "" : " (decompress only)"}`;
+const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || "file";
 
 const readFileBytes = (file: File): Promise<Uint8Array> =>
   new Promise((resolve, reject) => {
@@ -69,6 +96,18 @@ const FAQ_ITEMS: ToolFaqItem[] = [
     a: "GZIP adds an 18-byte header and trailer, and Base64 adds about 33%. Short text often grows. Compression pays off on longer text with repeated parts, such as JSON or logs.",
   },
   {
+    q: "Which other formats can I use?",
+    a: "Choose Other for Brotli, Zstandard, LZ4 (frame format), bzip2 and LZ-String. Auto finds Zstandard, LZ4 and bzip2 from their magic bytes. Brotli has no magic bytes, so pick it by hand. bzip2 is decompress only.",
+  },
+  {
+    q: "Can I open ZIP and TAR files?",
+    a: "Yes. Open or paste a ZIP or TAR archive with Auto selected. The tool lists the files, and each file has its own save button. A .tar.gz or .tgz file is decompressed first and then listed.",
+  },
+  {
+    q: "What is LZ-String?",
+    a: "LZ-String compresses text into text. Web apps use it to store state in a URL or in localStorage. Pick the variant that made the data: Base64, URI component, or UTF-16.",
+  },
+  {
     q: "Is there a size limit?",
     a: "Decompression stops at 50 MB of output. A small, crafted file can expand to gigabytes, and the limit keeps the app responsive.",
   },
@@ -82,7 +121,7 @@ const FAQ_ITEMS: ToolFaqItem[] = [
 const decompressedName = (result: Decompressed, file: OpenedFile | null) => {
   const stored = result.format === "gzip" ? gzipOriginalName(result.input) : undefined;
   if (stored) return stored;
-  const base = file?.name.replace(/\.(gz|gzip|tgz|z|zz|zlib|deflate)$/i, "");
+  const base = file?.name.replace(/\.(gz|gzip|tgz|z|zz|zlib|deflate|br|zst|zstd|lz4|bz2|bzip2)$/i, "");
   if (base && base !== file?.name) return base;
   return result.text === null ? "decompressed.bin" : "decompressed.txt";
 };
@@ -91,18 +130,27 @@ export function Compression() {
   const [mode, setMode] = useState<Mode>("decompress");
   const [encodedInput, setEncodedInput] = useState("");
   const [file, setFile] = useState<OpenedFile | null>(null);
-  const [readFormat, setReadFormat] = useState<CompressionFormat | "auto">("auto");
+  const [readTab, setReadTab] = useState<FormatTab | "auto">("auto");
   const [textToCompress, setTextToCompress] = useState("");
-  const [writeFormat, setWriteFormat] = useState<CompressionFormat>("gzip");
+  const [writeTab, setWriteTab] = useState<FormatTab>("gzip");
+  const [otherFormat, setOtherFormat] = useState<OtherFormat>("brotli");
+  const [lzVariant, setLzVariant] = useState<LzStringVariant>("base64");
   const [encoding, setEncoding] = useState<Encoding>("base64");
   const [decompressed, setDecompressed] = useState<Decompressed | null>(null);
   const [decompressError, setDecompressError] = useState("");
   const [compressed, setCompressed] = useState<Uint8Array | null>(null);
+  const [lzCompressed, setLzCompressed] = useState("");
+  const [compressError, setCompressError] = useState("");
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const pendingInput = useDebouncedValue(encodedInput);
   const pendingText = useDebouncedValue(textToCompress);
+
+  const readFormat: CompressionFormat | "auto" | "lz-string" = readTab === "other" ? otherFormat : readTab;
+  const writeFormat: CompressionFormat | "lz-string" = writeTab === "other" ? otherFormat : writeTab;
+  const readLz = readFormat === "lz-string";
+  const writeLz = writeFormat === "lz-string";
 
   useEffect(() => {
     let current = true;
@@ -113,20 +161,41 @@ export function Compression() {
         return;
       }
       try {
+        if (readFormat === "lz-string") {
+          const input = file ? file.bytes : new TextEncoder().encode(pendingInput);
+          const text = await lzStringDecompress(file ? new TextDecoder().decode(file.bytes) : pendingInput, lzVariant);
+          if (!current) return;
+          const variant = LZ_VARIANTS.find((v) => v.id === lzVariant)!.label;
+          const output = new TextEncoder().encode(text);
+          setDecompressed({ input, output, format: "lz-string", text, notice: `Read as LZ-String in the ${variant} variant.` });
+          setDecompressError("");
+          return;
+        }
         const parsed = file ? null : parseEncodedInput(pendingInput);
         const input = file ? file.bytes : parsed!.bytes;
+        const source = file ? `in ${file.name}` : parsed!.nested ? "from Base64 twice, as in Kubernetes Secret data" : parsed!.encoding === "hex" ? "from hex input" : "from Base64 input";
+        const inputArchive = readFormat === "auto" ? detectArchive(input) : null;
+        if (inputArchive) {
+          const archive = await listArchive(input);
+          if (!current) return;
+          setDecompressed({ input, output: input, format: null, text: null, archive, notice: `Detected a ${ARCHIVE_LABELS[archive.kind]} archive ${source}.` });
+          setDecompressError("");
+          return;
+        }
         const result = await decompress(input, readFormat);
+        const archive = detectArchive(result.bytes) ? await listArchive(result.bytes) : undefined;
         if (!current) return;
         const label = FORMAT_LABELS[result.format];
-        const source = file ? `in ${file.name}` : parsed!.nested ? "from Base64 twice, as in Kubernetes Secret data" : parsed!.encoding === "hex" ? "from hex input" : "from Base64 input";
         const verb = readFormat !== "auto" ? "Read as" : result.format === "deflate-raw" ? "No header found. Read as" : "Detected";
         const stored = result.format === "gzip" ? gzipOriginalName(input) : undefined;
+        const holds = archive ? ` It holds a ${ARCHIVE_LABELS[archive.kind]} archive.` : stored ? ` Original name: ${stored}.` : "";
         setDecompressed({
           input,
           output: result.bytes,
           format: result.format,
-          text: decodeUtf8(result.bytes),
-          notice: `${verb} ${label} ${source}.${stored ? ` Original name: ${stored}.` : ""}`,
+          text: archive ? null : decodeUtf8(result.bytes),
+          archive,
+          notice: `${verb} ${label} ${source}.${holds}`,
         });
         setDecompressError("");
       } catch (err) {
@@ -139,27 +208,39 @@ export function Compression() {
     return () => {
       current = false;
     };
-  }, [file, pendingInput, readFormat]);
+  }, [file, pendingInput, readFormat, lzVariant]);
 
   useEffect(() => {
     let current = true;
+    setCompressError("");
     if (!pendingText) {
       setCompressed(null);
+      setLzCompressed("");
       return;
     }
-    compressBytes(new TextEncoder().encode(pendingText), writeFormat).then(
-      (bytes) => current && setCompressed(bytes),
-      () => current && setCompressed(null),
-    );
+    const done = (bytes: Uint8Array | null, text: string, error = "") => {
+      if (!current) return;
+      setCompressed(bytes);
+      setLzCompressed(text);
+      setCompressError(error);
+    };
+    const work =
+      writeFormat === "lz-string"
+        ? lzStringCompress(pendingText, lzVariant).then((text) => done(null, text))
+        : compressBytes(new TextEncoder().encode(pendingText), writeFormat).then((bytes) => done(bytes, ""));
+    work.catch((err: Error) => done(null, "", err.message || "Compression failed."));
     return () => {
       current = false;
     };
-  }, [pendingText, writeFormat]);
+  }, [pendingText, writeFormat, lzVariant]);
 
   const compressedOutput = useMemo(() => {
+    if (writeLz) return lzCompressed;
     if (!compressed) return "";
     return encoding === "hex" ? bytesToHex(compressed) : bytesToBase64(compressed);
-  }, [compressed, encoding]);
+  }, [compressed, lzCompressed, writeLz, encoding]);
+  // LZ-String output in the UTF-16 variant is stored as 2 bytes per character, as in localStorage.
+  const compressedSize = writeLz ? (lzVariant === "utf16" ? lzCompressed.length * 2 : lzCompressed.length) : compressed?.length ?? 0;
 
   const openFile = async (picked: File | undefined) => {
     if (!picked) return;
@@ -192,27 +273,58 @@ export function Compression() {
     }
   };
 
+  const saveEntry = (entry: ArchiveEntry) => {
+    let bytes: Uint8Array;
+    try {
+      bytes = entry.data();
+    } catch (err) {
+      toast.error((err as Error).message);
+      return;
+    }
+    void save(bytes, baseName(entry.path), "application/octet-stream");
+  };
+
   // Move the result into the other direction's input
   const swap = () => {
     if (mode === "compress") {
       setFile(null);
       setEncodedInput(compressedOutput);
+      // Brotli and LZ-String have no magic bytes, so keep the format picked.
+      if (writeTab === "other") setReadTab("other");
       setMode("decompress");
     } else if (decompressed?.text != null) {
       setTextToCompress(decompressed.text);
-      setWriteFormat(decompressed.format);
+      const format = decompressed.format;
+      if (format === "gzip" || format === "deflate" || format === "deflate-raw") setWriteTab(format);
+      else if (format !== null && canCompress(format)) {
+        setOtherFormat(format);
+        setWriteTab("other");
+      }
+      else setWriteTab("gzip");
       setMode("compress");
     }
   };
 
+  const pickWriteTab = (tab: FormatTab) => {
+    if (tab === "other" && !canCompress(otherFormat)) setOtherFormat("brotli");
+    setWriteTab(tab);
+  };
+
   const decompressing = mode === "decompress";
+  const archive = decompressing ? decompressed?.archive : undefined;
   const canSwap = decompressing ? decompressed?.text != null : Boolean(compressedOutput);
-  const binaryTruncated = decompressed?.text === null && decompressed.output.length > HEX_PREVIEW_BYTES;
+  const binaryTruncated = decompressed?.text === null && !decompressed.archive && decompressed.output.length > HEX_PREVIEW_BYTES;
+  const decompressOnlyPicked = readTab === "other" && !canCompress(otherFormat);
 
   const status = () => {
     if (decompressing) {
       if (decompressError) return <span className="text-destructive">Invalid input</span>;
       if (!decompressed) return <span>Ready</span>;
+      if (archive) {
+        const files = archive.entries.filter((e) => !e.isDir);
+        const total = files.reduce((sum, e) => sum + e.size, 0);
+        return <span>{files.length} {files.length === 1 ? "file" : "files"} · {formatBytes(total)}</span>;
+      }
       const { input, output } = decompressed;
       return (
         <span>
@@ -220,17 +332,20 @@ export function Compression() {
         </span>
       );
     }
-    if (!compressed) return <span>Ready</span>;
+    if (compressError) return <span className="text-destructive">Failed</span>;
+    if (!compressedOutput) return <span>Ready</span>;
     const original = new TextEncoder().encode(pendingText).length;
     return (
       <span>
-        {formatBytes(original)} original · {formatBytes(compressed.length)} compressed · {ratioLabel(compressed.length, original)}
+        {formatBytes(original)} original · {formatBytes(compressedSize)} compressed · {ratioLabel(compressedSize, original)}
       </span>
     );
   };
 
   const notice = () => {
-    if (!decompressing) return undefined;
+    if (!decompressing) {
+      return compressError ? <div className="workspace-notice" data-tone="error" role="alert">{compressError}</div> : undefined;
+    }
     if (decompressError) return <div className="workspace-notice" data-tone="error" role="alert">{decompressError}</div>;
     if (!decompressed) return undefined;
     const tail = binaryTruncated ? ` The output is not text. The first 4 KB show as hex. Save the file to get all ${formatBytes(decompressed.output.length)}.` : "";
@@ -240,35 +355,55 @@ export function Compression() {
   return (
     <ToolWorkspace
       id="compression"
+      wrapToolbar
       toolbar={
         <>
           <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)}>
             <TabsList aria-label="Direction">
               <TabsTrigger value="decompress">Decompress</TabsTrigger>
-              <TabsTrigger value="compress">Compress</TabsTrigger>
+              <TabsTrigger value="compress" disabled={decompressOnlyPicked} title={decompressOnlyPicked ? `${OTHER_LABELS[otherFormat]} is decompress only` : undefined}>
+                Compress
+              </TabsTrigger>
             </TabsList>
           </Tabs>
           {decompressing ? (
-            <Tabs value={readFormat} onValueChange={(v) => setReadFormat(v as CompressionFormat | "auto")} className="indent-control">
+            <Tabs value={readTab} onValueChange={(v) => setReadTab(v as FormatTab | "auto")} className="indent-control">
               <TabsList aria-label="Format">
                 <TabsTrigger value="auto">Auto</TabsTrigger>
                 {FORMATS.map((f) => <TabsTrigger key={f} value={f}>{TAB_LABELS[f]}</TabsTrigger>)}
+                <TabsTrigger value="other">Other</TabsTrigger>
               </TabsList>
             </Tabs>
           ) : (
-            <>
-              <Tabs value={writeFormat} onValueChange={(v) => setWriteFormat(v as CompressionFormat)} className="indent-control">
-                <TabsList aria-label="Format">
-                  {FORMATS.map((f) => <TabsTrigger key={f} value={f}>{TAB_LABELS[f]}</TabsTrigger>)}
-                </TabsList>
-              </Tabs>
-              <Tabs value={encoding} onValueChange={(v) => setEncoding(v as Encoding)}>
-                <TabsList aria-label="Output encoding">
-                  <TabsTrigger value="base64">Base64</TabsTrigger>
-                  <TabsTrigger value="hex">Hex</TabsTrigger>
-                </TabsList>
-              </Tabs>
-            </>
+            <Tabs value={writeTab} onValueChange={(v) => pickWriteTab(v as FormatTab)} className="indent-control">
+              <TabsList aria-label="Format">
+                {FORMATS.map((f) => <TabsTrigger key={f} value={f}>{TAB_LABELS[f]}</TabsTrigger>)}
+                <TabsTrigger value="other">Other</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          )}
+          {(decompressing ? readTab : writeTab) === "other" && (
+            <div className="indent-control">
+              <select aria-label="Other format" value={otherFormat} onChange={(e) => setOtherFormat(e.target.value as OtherFormat)}>
+                {/* The Compress tab is off for decompress-only formats, so its list leaves them out. */}
+                {OTHER_FORMATS.filter((f) => decompressing || canCompress(f)).map((f) => (
+                  <option key={f} value={f}>{otherOptionLabel(f)}</option>
+                ))}
+              </select>
+              {(decompressing ? readLz : writeLz) && (
+                <select aria-label="LZ-String variant" value={lzVariant} onChange={(e) => setLzVariant(e.target.value as LzStringVariant)}>
+                  {LZ_VARIANTS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+                </select>
+              )}
+            </div>
+          )}
+          {!decompressing && !writeLz && (
+            <Tabs value={encoding} onValueChange={(v) => setEncoding(v as Encoding)}>
+              <TabsList aria-label="Output encoding">
+                <TabsTrigger value="base64">Base64</TabsTrigger>
+                <TabsTrigger value="hex">Hex</TabsTrigger>
+              </TabsList>
+            </Tabs>
           )}
           <button type="button" className="toolbar-text-button" onClick={swap} disabled={!canSwap}>
             Swap
@@ -328,7 +463,13 @@ export function Compression() {
                   id="compression-input"
                   value={encodedInput}
                   onChange={(e) => setEncodedInput(e.target.value)}
-                  placeholder="Paste Base64 or hex (e.g., H4sIAAAA...), or drop a .gz file"
+                  placeholder={
+                    readLz
+                      ? "Paste LZ-String text"
+                      : readTab === "other"
+                        ? `Paste ${OTHER_LABELS[otherFormat]} data as Base64 or hex, or drop a file`
+                        : "Paste Base64 or hex (e.g., H4sIAAAA...), or drop a .gz file"
+                  }
                 />
               )}
             </div>
@@ -345,7 +486,28 @@ export function Compression() {
         )
       }
       second={
-        decompressing ? (
+        archive ? (
+          <EditorPane title="Contents" scroll>
+            <ul className="divide-y divide-border text-sm" aria-label="Archive files">
+              {archive.entries.map((entry, i) => (
+                <li key={`${i}-${entry.path}`} className="flex min-h-10 items-center gap-3 px-4 py-1.5">
+                  <span className={`min-w-0 flex-1 truncate font-mono text-xs ${entry.isDir ? "text-muted-foreground" : ""}`} title={entry.path}>
+                    {entry.path}
+                  </span>
+                  {!entry.isDir && (
+                    <>
+                      <span className="shrink-0 text-xs text-muted-foreground">{formatBytes(entry.size)}</span>
+                      <button type="button" className="toolbar-text-button shrink-0" aria-label={`Save ${entry.path}`} onClick={() => saveEntry(entry)}>
+                        <Download size={14} aria-hidden="true" />
+                        Save
+                      </button>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </EditorPane>
+        ) : decompressing ? (
           <EditorPane
             title={decompressed?.text === null ? "Hex" : "Text"}
             htmlFor={decompressed ? "compression-output" : undefined}
@@ -376,12 +538,21 @@ export function Compression() {
                 readOnly
               />
             ) : (
-              <PaneEmpty title="Decompressed text appears here" hint="Paste GZIP, zlib, or deflate data, or open a .gz file." />
+              <PaneEmpty
+                title="Decompressed text appears here"
+                hint={
+                  readLz
+                    ? "Paste text that LZ-String made."
+                    : readTab === "other"
+                      ? `Paste ${OTHER_LABELS[otherFormat]} data, or open a file.`
+                      : "Paste GZIP, zlib, or deflate data, or open a .gz file."
+                }
+              />
             )}
           </EditorPane>
         ) : (
           <EditorPane
-            title={encoding === "hex" ? "Hex" : "Base64"}
+            title={writeLz ? "Compressed" : encoding === "hex" ? "Hex" : "Base64"}
             htmlFor={compressedOutput ? "compression-output" : undefined}
             scroll={false}
             actions={
@@ -390,8 +561,13 @@ export function Compression() {
                 <button
                   type="button"
                   className="toolbar-text-button"
-                  disabled={!compressed}
-                  onClick={() => compressed && void save(compressed, `compressed.${FORMAT_EXTENSIONS[writeFormat]}`, writeFormat === "gzip" ? "application/gzip" : "application/octet-stream")}
+                  disabled={!compressedOutput}
+                  onClick={() => {
+                    if (writeLz) void save(new TextEncoder().encode(lzCompressed), "compressed.txt", "text/plain");
+                    else if (compressed) {
+                      void save(compressed, `compressed.${FORMAT_EXTENSIONS[writeFormat]}`, writeFormat === "gzip" ? "application/gzip" : "application/octet-stream");
+                    }
+                  }}
                 >
                   <Download size={14} aria-hidden="true" />
                   Save file

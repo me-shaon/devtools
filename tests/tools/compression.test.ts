@@ -1,16 +1,26 @@
-import { gzipSync, deflateSync, deflateRawSync } from "node:zlib";
-import { describe, expect, it } from "vitest";
+import { createRequire } from "node:module";
+import { gunzipSync, gzipSync, deflateSync, deflateRawSync } from "node:zlib";
+import { describe, expect, it, vi } from "vitest";
 import {
   compressBytes,
   decodeUtf8,
   decompress,
+  detectArchive,
   detectFormat,
+  FORMAT_CAPS,
   gzipOriginalName,
   hexPreview,
+  listArchive,
+  lzStringCompress,
+  lzStringDecompress,
   OutputTooLargeError,
   parseEncodedInput,
   ratioLabel,
+  type CompressionFormat,
 } from "@/utils/compression";
+
+// The web build of brotli-wasm fetches its .wasm file, which Node cannot do. Use the Node build here.
+vi.mock("brotli-wasm", () => ({ default: Promise.resolve(createRequire(import.meta.url)("brotli-wasm")) }));
 
 const text = "Hello, compression! ".repeat(20);
 const bytes = new TextEncoder().encode(text);
@@ -114,5 +124,151 @@ describe("helpers", () => {
   it("states the ratio as a share of the original size", () => {
     expect(ratioLabel(25, 100)).toBe("25% of original");
     expect(ratioLabel(10, 0)).toBe("");
+  });
+});
+
+// Fixtures for "hello hello hello\n", made on macOS with brotli 1.2.0, zstd 1.5.7, lz4 1.10.0 and bzip2 1.0.8:
+// printf 'hello hello hello\n' > h.txt; brotli -c h.txt | base64 (and the same with zstd -c, lz4 -c, bzip2 -c)
+const HELLO = "hello hello hello\n";
+const CLI_FIXTURES: Record<"brotli" | "zstd" | "lz4" | "bzip2", string> = {
+  brotli: "IUQABGhlbGxvIGhlbGxvIGhlbGxvCgM=",
+  zstd: "KLUv/SQSbQAAOGhlbGxvIAoBADFKEaOqdM4=",
+  lz4: "BCJNGGRApw8AAABjaGVsbG8gBgBQZWxsbwoAAAAAxlnYWw==",
+  bzip2: "QlpoOTFBWSZTWeW18wkAAARRAAAQQAACRKAAIbUYDAKQacKjC7kinChIctr5hIA=",
+};
+const fromBase64 = (b64: string) => new Uint8Array(Buffer.from(b64, "base64"));
+const randomBytes = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+
+describe("Brotli, Zstandard, LZ4 and bzip2", () => {
+  it.each(Object.entries(CLI_FIXTURES))("decompresses the %s CLI fixture", async (format, b64) => {
+    const result = await decompress(fromBase64(b64), format as CompressionFormat);
+    expect(decodeUtf8(result.bytes)).toBe(HELLO);
+  });
+
+  it("finds Zstandard, LZ4 and bzip2 from their magic bytes", async () => {
+    expect(detectFormat(fromBase64(CLI_FIXTURES.zstd))).toBe("zstd");
+    expect(detectFormat(fromBase64(CLI_FIXTURES.lz4))).toBe("lz4");
+    expect(detectFormat(fromBase64(CLI_FIXTURES.bzip2))).toBe("bzip2");
+    expect(decodeUtf8((await decompress(fromBase64(CLI_FIXTURES.bzip2), "auto")).bytes)).toBe(HELLO);
+  });
+
+  it("never finds Brotli, which has no magic bytes", () => {
+    expect(detectFormat(fromBase64(CLI_FIXTURES.brotli))).toBe("deflate-raw");
+  });
+
+  it.each(["brotli", "zstd", "lz4"] as const)("round-trips 10 KB of random bytes with %s", async (format) => {
+    expect(FORMAT_CAPS[format].compress).toBe(true);
+    const input = randomBytes(10 * 1024);
+    const compressed = await compressBytes(input, format);
+    expect((await decompress(compressed, format)).bytes).toEqual(input);
+  });
+
+  it("round-trips text that compresses well with LZ4, which also needs a long match", async () => {
+    const input = new TextEncoder().encode("abcdefgh".repeat(5000));
+    const compressed = await compressBytes(input, "lz4");
+    expect(compressed.length).toBeLessThan(input.length / 10);
+    expect(Buffer.from((await decompress(compressed, "auto")).bytes).equals(Buffer.from(input))).toBe(true);
+  });
+
+  it("reads bzip2 but does not write it", async () => {
+    expect(FORMAT_CAPS.bzip2).toEqual({ compress: false, decompress: true });
+    await expect(compressBytes(new Uint8Array(1), "bzip2")).rejects.toThrow(/cannot write bzip2/);
+  });
+
+  // head -c 1000000 /dev/zero | bzip2 -c | base64
+  const BZIP2_ZEROS = "QlpoOTFBWSZTWXnTnkgAB6jAQMAAAAIACCAAMMwJqmmVJDapSQ8XckU4UJB5055I";
+
+  it("decodes a bzip2 stream that expands a lot, and two streams in a row", async () => {
+    const zeros = (await decompress(fromBase64(BZIP2_ZEROS), "bzip2")).bytes;
+    expect(zeros.length).toBe(1_000_000);
+    expect(zeros.every((b) => b === 0)).toBe(true);
+    const two = new Uint8Array([...fromBase64(CLI_FIXTURES.bzip2), ...fromBase64(CLI_FIXTURES.bzip2)]);
+    expect(decodeUtf8((await decompress(two, "bzip2")).bytes)).toBe(HELLO + HELLO);
+  });
+
+  it.each(Object.entries(CLI_FIXTURES))("rejects %s data that is cut short or damaged", async (format, b64) => {
+    const bytes = fromBase64(b64);
+    await expect(decompress(bytes.subarray(0, bytes.length - 6), format as CompressionFormat)).rejects.toThrow(/not valid/);
+  });
+
+  it("rejects bzip2 data with a bad block checksum", async () => {
+    const bytes = fromBase64(CLI_FIXTURES.bzip2);
+    bytes[12] ^= 0x01;
+    await expect(decompress(bytes, "bzip2")).rejects.toThrow(/not valid bzip2/);
+  });
+
+  it.each(["brotli", "zstd", "lz4"] as const)("stops %s output past the limit", async (format) => {
+    const bomb = await compressBytes(new Uint8Array(200_000), format);
+    await expect(decompress(bomb, format, 100_000)).rejects.toBeInstanceOf(OutputTooLargeError);
+  });
+
+  it("stops bzip2 output past the limit", async () => {
+    await expect(decompress(fromBase64(BZIP2_ZEROS), "bzip2", 100_000)).rejects.toBeInstanceOf(OutputTooLargeError);
+  });
+});
+
+// Made with: mkdir docs; printf 'first file\n' > a.txt; printf 'second file\n' > docs/b.txt
+// zip -X -r t.zip docs a.txt | base64
+// tar --format ustar --uid 0 --gid 0 --uname root --gname root -cf t.tar docs a.txt; gzip -9 -n -c t.tar | base64
+const ZIP_FIXTURE =
+  "UEsDBAoAAAAAAJVujl0AAAAAAAAAAAAAAAAFAAAAZG9jcy9QSwMECgAAAAAAlW6OXYL/cuQMAAAADAAAAAoAAABkb2NzL2IudHh0c2Vjb25kIGZpbGUKUEsDBAoAAAAAAJVujl3fMNv0CwAAAAsAAAAFAAAAYS50eHRmaXJzdCBmaWxlClBLAQIeAwoAAAAAAJVujl0AAAAAAAAAAAAAAAAFAAAAAAAAAAAAEADtQQAAAABkb2NzL1BLAQIeAwoAAAAAAJVujl2C/3LkDAAAAAwAAAAKAAAAAAAAAAEAAACkgSMAAABkb2NzL2IudHh0UEsBAh4DCgAAAAAAlW6OXd8w2/QLAAAACwAAAAUAAAAAAAAAAQAAAKSBVwAAAGEudHh0UEsFBgAAAAADAAMAngAAAIUAAAAAAA==";
+const TAR_GZ_FIXTURE =
+  "H4sIAAAAAAACA+3TTQrDIBAF4Fn3FHOCdib+nSeNCQRCBLXQ49eQnYu0GwMl8y0cRBfK4/kwpAe0RUTOGNxmUc99w0aRcx0xM5bFWQY0cIJXyn0sT4kh5KN7387rz/0Jv+X/vOd3bpq/1fogf9ZV/p1TFpAk/+bSOITV4zQv4w3E5fRtq/9j/1XdfyIt/T/DNMeUpf5CCHE5HzSgdYEADgAA";
+
+describe("ZIP and TAR", () => {
+  const zip = fromBase64(ZIP_FIXTURE);
+  const tar = new Uint8Array(gunzipSync(Buffer.from(TAR_GZ_FIXTURE, "base64")));
+
+  it("finds archives from their magic bytes", () => {
+    expect(detectArchive(zip)).toBe("zip");
+    expect(detectArchive(tar)).toBe("tar");
+    expect(detectArchive(fromBase64(CLI_FIXTURES.zstd))).toBeNull();
+  });
+
+  it.each([
+    ["zip", zip],
+    ["tar", tar],
+  ] as const)("lists a %s archive with a folder and two files", async (kind, bytes) => {
+    const listing = await listArchive(bytes);
+    expect(listing.kind).toBe(kind);
+    expect(listing.entries.map(({ path, size, isDir }) => ({ path, size, isDir }))).toEqual([
+      { path: "docs/", size: 0, isDir: true },
+      { path: "docs/b.txt", size: 12, isDir: false },
+      { path: "a.txt", size: 11, isDir: false },
+    ]);
+    expect(decodeUtf8(listing.entries[1].data())).toBe("second file\n");
+    expect(decodeUtf8(listing.entries[2].data())).toBe("first file\n");
+  });
+
+  it("reads the modified time from a TAR header", async () => {
+    const { entries } = await listArchive(tar);
+    expect(entries[2].modified).toBeInstanceOf(Date);
+  });
+
+  it("rejects archives that are damaged or too large", async () => {
+    const damaged = tar.slice();
+    damaged[0] ^= 0xff;
+    await expect(listArchive(damaged)).rejects.toThrow(/damaged header/);
+    await expect(listArchive(tar.subarray(0, 600))).rejects.toThrow(/cut short/);
+    await expect(listArchive(zip.subarray(0, 120))).rejects.toThrow(/damaged or cut short/);
+    await expect(listArchive(tar, 20)).rejects.toBeInstanceOf(OutputTooLargeError);
+    await expect(listArchive(fromBase64(CLI_FIXTURES.zstd))).rejects.toThrow(/not a ZIP or TAR/);
+  });
+});
+
+describe("LZ-String", () => {
+  it("round-trips text in each variant", async () => {
+    // lz-string's own README example: compressToEncodedURIComponent gives text that is safe in a URL.
+    const uri = await lzStringCompress("hello", "uri");
+    expect(uri).toMatch(/^[A-Za-z0-9+$-]+$/);
+    expect(await lzStringDecompress(uri, "uri")).toBe("hello");
+    for (const variant of ["base64", "utf16"] as const) {
+      expect(await lzStringDecompress(await lzStringCompress(text, variant), variant)).toBe(text);
+    }
+  });
+
+  it("throws for text that is not LZ-String", async () => {
+    await expect(lzStringDecompress("not lz-string!", "base64")).rejects.toThrow(/not LZ-String/);
+    await expect(lzStringDecompress("", "uri")).rejects.toThrow(/not LZ-String/);
   });
 });
