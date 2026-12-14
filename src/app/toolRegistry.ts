@@ -8,6 +8,7 @@ import {
   Braces,
   Calculator,
   CalendarCog,
+  ChefHat,
   Clock,
   Code,
   Code2,
@@ -157,6 +158,7 @@ export const ALL_TOOLS = [
   { icon: Earth, name: "Time Zone Converter", id: "time-zone-converter", category: "Time & Date", keywords: ["timezone", "time zone", "convert", "utc to local", "local to utc", "world clock", "dst", "daylight saving", "meeting time"] },
   { icon: Workflow, name: "Mermaid Renderer", id: "mermaid-renderer", category: "Development Tools", keywords: ["mermaid", "diagram", "flowchart", "sequence diagram", "class diagram", "er diagram", "gantt", "mind map", "svg", "png", "draw", "flowchart editor", "visual editor"] },
   { icon: DatabaseZap, name: "DB Diagram", id: "db-diagram", category: "Development Tools", keywords: ["dbml", "erd", "er diagram", "entity relationship", "database diagram", "schema", "dbdiagram", "drawsql", "sql", "ddl", "create table", "postgres", "mysql", "sql server", "sqlite", "foreign key"] },
+  { icon: ChefHat, name: "Recipe", id: "recipe", category: "Development Tools", keywords: ["recipe", "chain", "pipeline", "magic", "auto decode", "decode anything", "cyberchef", "multiple steps", "transform", "workflow", "base64 gzip"] },
 ] as const;
 
 export type ToolDefinition = (typeof ALL_TOOLS)[number];
@@ -179,6 +181,7 @@ export const TOOL_COMPONENTS: Record<ToolId, LazyExoticComponent<ComponentType>>
   "otp-generator": lazyNamed(() => import("@/components/tools/OtpGenerator"), "OtpGenerator"),
   "text-encryption": lazyNamed(() => import("@/components/tools/TextEncryption"), "TextEncryption"),
   "hex-viewer": lazyNamed(() => import("@/components/tools/HexViewer"), "HexViewer"),
+  recipe: lazyNamed(() => import("@/components/tools/Recipe"), "Recipe"),
   "file-inspector": lazyNamed(() => import("@/components/tools/FileInspector"), "FileInspector"),
   "http-status": lazyNamed(() => import("@/components/tools/HttpStatus"), "HttpStatus"),
   "mime-types": lazyNamed(() => import("@/components/tools/MimeTypes"), "MimeTypes"),
