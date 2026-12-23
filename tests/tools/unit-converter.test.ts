@@ -172,5 +172,17 @@ describe('Unit Converter Utils', () => {
     it('should handle zero', () => {
       expect(formatResult(0)).toBe('0');
     });
+
+    it('should keep the digits of small results', () => {
+      expect(formatResult(convert(500, 'data', 'byte', 'gigabyte'))).toBe('4.65661e-7');
+      expect(formatResult(convert(1, 'length', 'millimeter', 'mile'))).toBe('6.21371e-7');
+      expect(formatResult(-0.000123456789)).toBe('-0.000123457');
+    });
+
+    it('should still show floating-point noise as zero', () => {
+      // Both are 0 °F apart from float error, one just above and one just below.
+      expect(formatResult(convert(-17.77777777777777, 'temperature', 'celsius', 'fahrenheit'))).toBe('0');
+      expect(formatResult(convert(-17.7777777777778, 'temperature', 'celsius', 'fahrenheit'))).toBe('0');
+    });
   });
 });

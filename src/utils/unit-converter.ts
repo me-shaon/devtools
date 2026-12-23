@@ -104,5 +104,12 @@ export function formatResult(value: number): string {
   if (Number.isInteger(value)) {
     return value.toString();
   }
-  return value.toFixed(6).replace(/\.?0+$/, "");
+  // Six decimals would round a small result to 0 or to one digit, so keep six significant digits.
+  // Anything this close to 0 is floating-point noise.
+  const size = Math.abs(value);
+  if (size < 0.001 && size > 1e-12) {
+    return String(Number(value.toPrecision(6)));
+  }
+  // A tiny negative value rounds to "-0".
+  return value.toFixed(6).replace(/\.?0+$/, "").replace(/^-0$/, "0");
 }
