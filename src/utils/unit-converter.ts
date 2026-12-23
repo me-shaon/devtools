@@ -110,5 +110,6 @@ export function formatResult(value: number): string {
   if (size < 0.001 && size > 1e-12) {
     return String(Number(value.toPrecision(6)));
   }
-  return value.toFixed(6).replace(/\.?0+$/, "");
+  // A tiny negative value rounds to "-0".
+  return value.toFixed(6).replace(/\.?0+$/, "").replace(/^-0$/, "0");
 }

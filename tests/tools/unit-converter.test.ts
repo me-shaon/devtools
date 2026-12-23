@@ -178,5 +178,11 @@ describe('Unit Converter Utils', () => {
       expect(formatResult(convert(1, 'length', 'millimeter', 'mile'))).toBe('6.21371e-7');
       expect(formatResult(-0.000123456789)).toBe('-0.000123457');
     });
+
+    it('should still show floating-point noise as zero', () => {
+      // Both are 0 °F apart from float error, one just above and one just below.
+      expect(formatResult(convert(-17.77777777777777, 'temperature', 'celsius', 'fahrenheit'))).toBe('0');
+      expect(formatResult(convert(-17.7777777777778, 'temperature', 'celsius', 'fahrenheit'))).toBe('0');
+    });
   });
 });
