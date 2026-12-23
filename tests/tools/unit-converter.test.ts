@@ -172,5 +172,11 @@ describe('Unit Converter Utils', () => {
     it('should handle zero', () => {
       expect(formatResult(0)).toBe('0');
     });
+
+    it('should keep the digits of small results', () => {
+      expect(formatResult(convert(500, 'data', 'byte', 'gigabyte'))).toBe('4.65661e-7');
+      expect(formatResult(convert(1, 'length', 'millimeter', 'mile'))).toBe('6.21371e-7');
+      expect(formatResult(-0.000123456789)).toBe('-0.000123457');
+    });
   });
 });
