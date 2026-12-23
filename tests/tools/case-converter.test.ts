@@ -313,4 +313,38 @@ describe('Case Converter Utils', () => {
       expect(slugLines('First Post\n\nSecond Post')).toBe('first-post\n\nsecond-post');
     });
   });
+
+  describe('combining marks', () => {
+    it.each([
+      ['Bangla', 'আমার সোনার বাংলা', 'আমার_সোনার_বাংলা'],
+      ['Hindi', 'नमस्ते दुनिया', 'नमस्ते_दुनिया'],
+      ['Tamil', 'தமிழ் மொழி', 'தமிழ்_மொழி'],
+      ['Thai', 'ภาษา ที่นี่', 'ภาษา_ที่นี่'],
+      ['Arabic with vowel marks', 'مَرْحَبًا بِكَ', 'مَرْحَبًا_بِكَ'],
+    ])('should keep the vowel signs of %s', (_script, input, expected) => {
+      expect(toSnakeCase(input)).toBe(expected);
+    });
+
+    it.each([
+      ['Bangla ra-jophola', 'র\u200D্যাব অফিস', 'র\u200D্যাব_অফিস'],
+      ['Bangla visible hasanta', 'উদ্\u200Cঘাটন', 'উদ্\u200Cঘাটন'],
+      ['Persian', 'می\u200Cروم', 'می\u200Cروم'],
+    ])('should not split a word at a zero-width joiner: %s', (_name, input, expected) => {
+      expect(toSnakeCase(input)).toBe(expected);
+    });
+
+    it('should drop the joiners between emoji', () => {
+      expect(toSnakeCase('team 👨\u200D👩\u200D👧 photo')).toBe('team_photo');
+    });
+
+    it('should keep decomposed accents and still split words at capitals', () => {
+      const input = 'CaféÉcole ÉTÉServer'.normalize('NFD');
+      expect(toSnakeCase(input)).toBe('café_école_été_server'.normalize('NFD'));
+    });
+
+    it('should not take a decomposed capitalized word for an acronym', () => {
+      const input = 'the Été'.normalize('NFD');
+      expect(toSentenceCase(input, { keepAcronyms: true })).toBe('The été'.normalize('NFD'));
+    });
+  });
 });

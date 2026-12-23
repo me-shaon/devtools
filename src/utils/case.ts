@@ -35,12 +35,32 @@ export interface CaseOptions {
   keepAcronyms?: boolean;
 }
 
+// Vowel signs, accents (combining marks) and the zero-width joiners of Indic and
+// Persian text belong to the letter before them.
+const IN_LETTER = String.raw`\p{M}\u200C\u200D`;
+const MARKS = `[${IN_LETTER}]*`;
+const UPPER = String.raw`(?:\p{Lu}${MARKS})`;
+const LOWER = String.raw`(?:\p{Ll}${MARKS})`;
+const DIGIT = String.raw`(?:\p{N}${MARKS})`;
+const CASELESS = String.raw`(?:[\p{Lo}\p{Lt}\p{Lm}]${MARKS})`;
+// Stops a match from ending between a letter and its mark.
+const NOT_LOWER = String.raw`(?![\p{Ll}${IN_LETTER}])`;
+
 // One word inside a run of letters and digits. In order: a plural acronym ("IDs"),
 // an acronym that is not the start of a capitalized word ("HTTP" in "HTTPServer"),
 // a lowercase or capitalized word, a number with an optional suffix ("3d"), and
 // letters with no case (CJK). Digits stay with the word before them ("base64").
-const WORD = /\p{Lu}{2,}\p{N}*s(?!\p{Ll})|\p{Lu}+\p{N}*(?!\p{Ll})|\p{Lu}?\p{Ll}+\p{N}*|\p{N}+\p{Ll}*|[\p{Lo}\p{Lt}\p{Lm}]+\p{N}*/gu;
-const SEPARATOR = /[^\p{L}\p{N}]+/u;
+const WORD = new RegExp(
+  [
+    `${UPPER}{2,}${DIGIT}*s${NOT_LOWER}`,
+    `${UPPER}+${DIGIT}*${NOT_LOWER}`,
+    `${UPPER}?${LOWER}+${DIGIT}*`,
+    `${DIGIT}+${LOWER}*`,
+    `${CASELESS}+${DIGIT}*`,
+  ].join("|"),
+  "gu",
+);
+const SEPARATOR = new RegExp(String.raw`[^\p{L}\p{N}${IN_LETTER}]+`, "u");
 
 /** Split an identifier or phrase into words, keeping the original spelling of each word. */
 export function splitWords(str: string): string[] {
@@ -60,7 +80,7 @@ const toWords = (str: string, options: CaseOptions): Word[] => {
   return splitWords(str).map((word) => ({
     original: word,
     lower: word.toLowerCase(),
-    acronym: Boolean(options.keepAcronyms) && hasLower && /\p{Lu}/u.test(word) && !/\p{Lu}\p{Ll}/u.test(word.replace(/s$/, "")),
+    acronym: Boolean(options.keepAcronyms) && hasLower && /\p{Lu}/u.test(word) && !/\p{Lu}\p{M}*\p{Ll}/u.test(word.replace(/s$/, "")),
   }));
 };
 
