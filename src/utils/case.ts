@@ -35,14 +35,16 @@ export interface CaseOptions {
   keepAcronyms?: boolean;
 }
 
-// Vowel signs and accents (combining marks) belong to the letter before them.
-const MARKS = String.raw`\p{M}*`;
+// Vowel signs, accents (combining marks) and the zero-width joiners of Indic and
+// Persian text belong to the letter before them.
+const IN_LETTER = String.raw`\p{M}\u200C\u200D`;
+const MARKS = `[${IN_LETTER}]*`;
 const UPPER = String.raw`(?:\p{Lu}${MARKS})`;
 const LOWER = String.raw`(?:\p{Ll}${MARKS})`;
 const DIGIT = String.raw`(?:\p{N}${MARKS})`;
 const CASELESS = String.raw`(?:[\p{Lo}\p{Lt}\p{Lm}]${MARKS})`;
 // Stops a match from ending between a letter and its mark.
-const NOT_LOWER = String.raw`(?![\p{Ll}\p{M}])`;
+const NOT_LOWER = String.raw`(?![\p{Ll}${IN_LETTER}])`;
 
 // One word inside a run of letters and digits. In order: a plural acronym ("IDs"),
 // an acronym that is not the start of a capitalized word ("HTTP" in "HTTPServer"),
@@ -58,7 +60,7 @@ const WORD = new RegExp(
   ].join("|"),
   "gu",
 );
-const SEPARATOR = /[^\p{L}\p{N}\p{M}]+/u;
+const SEPARATOR = new RegExp(String.raw`[^\p{L}\p{N}${IN_LETTER}]+`, "u");
 
 /** Split an identifier or phrase into words, keeping the original spelling of each word. */
 export function splitWords(str: string): string[] {
