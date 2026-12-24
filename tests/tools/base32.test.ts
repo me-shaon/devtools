@@ -63,3 +63,37 @@ describe("base32ToBytes", () => {
     expect(() => base32ToBytes("  ")).toThrow("Please enter Base32 to decode.");
   });
 });
+
+describe("Nano (XNO) alphabet", () => {
+  // The genesis account. Address body = 52 characters of public key + 8 of checksum.
+  // Checksum = blake2b-40 of the key, reversed. Checked with Python hashlib.
+  const KEY = "E89208DD038FBB269987689621D52292AE9C35941A7484756ECCED92A65093BA";
+  const BODY = "3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xt";
+  const CHECKSUM = "oncuohr3";
+  const hex = (h: string) => Uint8Array.from(h.match(/../g)!.map((b) => parseInt(b, 16)));
+  const toHex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+
+  it("encodes a public key as the body of a nano_ address, without padding", () => {
+    expect(bytesToBase32(hex(KEY), { variant: "nano" })).toBe(BODY);
+    expect(bytesToBase32(hex("AD15BABF01"), { variant: "nano" })).toBe(CHECKSUM);
+    expect(bytesToBase32(enc("hello"), { variant: "nano" })).toBe("f3kpru5h");
+    expect(bytesToBase32(enc("f"), { variant: "nano" })).toBe("58");
+  });
+
+  it("decodes the body of an address to the key and its checksum", () => {
+    expect(toHex(base32ToBytes(BODY, { variant: "nano" }))).toBe(KEY);
+    expect(toHex(base32ToBytes(BODY + CHECKSUM, { variant: "nano" }))).toBe(KEY + "AD15BABF01");
+    expect(toHex(base32ToBytes(BODY.toUpperCase(), { variant: "nano" }))).toBe(KEY);
+  });
+
+  it("round-trips any length", () => {
+    for (const text of ["f", "fo", "foo", "foob", "fooba", "foobar"]) {
+      expect(dec(base32ToBytes(bytesToBase32(enc(text), { variant: "nano" }), { variant: "nano" }))).toBe(text);
+    }
+  });
+
+  it("rejects characters outside the alphabet and set leading bits", () => {
+    expect(() => base32ToBytes("3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736x0", { variant: "nano" })).toThrow('Invalid Base32 character "0" at position 52.');
+    expect(() => base32ToBytes("zt6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xt", { variant: "nano" })).toThrow('Invalid Base32 character "z" at position 1.');
+  });
+});
