@@ -69,6 +69,11 @@ describe("recipe operations", () => {
     expect(toText(await run(id, input))).toBe(expected);
   });
 
+  it("encodes and decodes Base32 in the Nano (XNO) alphabet", async () => {
+    expect(toText(await run("to-base32", "hello", { variant: "nano" }))).toBe("f3kpru5h");
+    expect(toText(await run("from-base32", "f3kpru5h", { variant: "nano" }))).toBe("hello");
+  });
+
   it("round-trips through each encoder and its decoder", async () => {
     const pairs = [["to-base64", "from-base64"], ["to-base32", "from-base32"], ["to-base58", "from-base58"], ["to-base62", "from-base62"], ["to-base45", "from-base45"], ["to-base85", "from-base85"], ["to-hex", "from-hex"], ["to-binary", "from-binary"], ["gzip", "gunzip"], ["deflate", "inflate"], ["lz-string-compress", "lz-string-decompress"], ["url-encode", "url-decode"], ["escape-unicode", "unescape-unicode"], ["escape-backslash", "unescape-backslash"]];
     for (const [enc, dec] of pairs) expect(toText(await run(dec, await run(enc, "Grüße, \"hi\"\n")))).toBe("Grüße, \"hi\"\n");
